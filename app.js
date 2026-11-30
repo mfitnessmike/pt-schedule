@@ -171,7 +171,7 @@ function render(){
   $('t-board').classList.toggle('on',view==='board');$('t-pay').classList.toggle('on',view==='pay');
   $('t-members').hidden=A;$('t-board').hidden=false;$('t-pay').textContent=A?'정산':'내 매출';$('t-pay').hidden=isDesk;$('t-mine').textContent=isDesk?'트레이너 일정':'내 일정';$('t-members').textContent=isDesk?'회원':'내 회원';
   $('t-as').hidden=!isAdmin;$('t-as').textContent=asTrainer?'원장 화면으로':'트레이너 화면 보기';
-  $('vmem').hidden=!A;$('mf-tid').closest('label').hidden=!A;$('mfilter').hidden=!A;if($('mfilter').previousElementSibling)$('mfilter').previousElementSibling.hidden=!A;
+  $('vmem').hidden=!A;const pickT=A||isDesk;$('mf-tid').closest('label').hidden=!pickT;$('mfilter').hidden=!pickT;if($('mfilter').previousElementSibling)$('mfilter').previousElementSibling.hidden=!pickT;
   $('v-members').hidden=!(view==='mine'&&mode==='members'&&cfg.trainers.some(t=>t.id===me));
   $('v-set').hidden=!(view==='pay'&&A);
   if(typeof updSelbar==='function')updSelbar();
@@ -261,9 +261,9 @@ function renderMine(){
 function statusOf(m){if(m.refund)return ['end','환불'];if(m.xfer&&remainOf(m).remain<=0)return ['end','인계 '+tName(m.xfer.to)];const r=remainOf(m);if(r.remain<=0)return ['end','소진'];if(r.remain===1)return ['last','종료 예정'];if(r.remain<=3)return ['warn','만기 임박'];if(r.remain<=5)return ['soon','만기 예정'];return ['go','진행 중']}
 function renderMembers(){
   const tOpts=cfg.trainers.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
-  const keepTid=$('mf-tid').value;$('mf-tid').innerHTML=tOpts;$('mf-tid').value=(!adminUI()&&me)||keepTid||me||(cfg.trainers[0]||{}).id||'';
+  const keepTid=$('mf-tid').value;$('mf-tid').innerHTML=tOpts;$('mf-tid').value=(!adminUI()&&!isDesk&&me)||keepTid||me||(cfg.trainers[0]||{}).id||'';
   if(!$('mf-start').value)$('mf-start').value=key(new Date());
-  let f=$('mfilter').value;if(!mfTouched||!adminUI())f=me;$('mfilter').innerHTML='<option value="">전체</option>'+tOpts;$('mfilter').value=f;
+  let f=$('mfilter').value;if(!mfTouched||!(adminUI()||isDesk))f=me;$('mfilter').innerHTML='<option value="">전체</option>'+tOpts;$('mfilter').value=f;
   const tot=fromMan($('mf-total').value),cnt=num($('mf-count').value);
   $('mf-unit').textContent=tot&&cnt?`1회 단가 ${won(netOf(tot)/cnt)}`+(vatOn()?` (결제 ${won(tot/cnt)}에서 부가세 10% 뺀 금액) · 매출 반영 ${won(netOf(tot))}`:''):'';
   const showAll=$('mshowall').checked;
@@ -774,13 +774,13 @@ function riskOf(m){return [];if(!m||m.churn||m.refund||m.xfer)return [];const r=
 const inCart=m=>!!(m&&m.pros&&m.pros.ym===curYm());
 const cartOf=tid=>Object.values(members).filter(m=>inCart(m)&&(!tid||m.tid===tid)).sort((a,b)=>a.name.localeCompare(b.name));
 function openCart(){renderCart();try{$('sdlg').showModal()}catch(_){$('sdlg').setAttribute('open','')}}
-function renderCart(){const tid=adminUI()?($('mfilter').value||''):me,l=cartOf(tid),ym=curYm();
+function renderCart(){const tid=(adminUI()||isDesk)?($('mfilter').value||''):me,l=cartOf(tid),ym=curYm();
   const ta=l.reduce((a,m)=>a+m.pros.amt,0),tc=l.reduce((a,m)=>a+m.pros.cnt,0);
   $('stitle').textContent=`${Number(ym.slice(5))}월 세일즈 대상`+(tid?` · ${tName(tid)}`:' · 전체');
   $('sbody').innerHTML=l.length?`<table class="ledger stack"><thead><tr><th>회원</th>${tid?'':'<th>트레이너</th>'}<th class="n">지금 잔여</th><th class="n">가정 횟수</th><th class="n">가정 결제 금액 (원)</th><th></th></tr></thead><tbody>${l.map(m=>`<tr><td><b>${esc(m.name)}</b>${m.kind==='fixed'?' <span class="tag pk">패키지</span>':''}</td>${tid?'':`<td>${esc(tName(m.tid))}</td>`}<td class="n">${remainOf(m).remain}회</td><td class="n"><input type="number" min="0" step="1" inputmode="numeric" data-ccnt="${esc(m.id)}" value="${m.pros.cnt||''}" ${canWrite?'':'disabled'} aria-label="${esc(m.name)} 가정 횟수"></td><td class="n"><input type="number" min="0" step="10000" inputmode="numeric" data-camt="${esc(m.id)}" value="${m.pros.amt||''}" ${canWrite?'':'disabled'} aria-label="${esc(m.name)} 가정 금액"></td><td>${canWrite?`<button class="b sm" data-cdel="${esc(m.id)}" type="button">빼기</button>`:''}</td></tr>`).join('')}</tbody></table>`
     :'<p class="muted">아직 담은 회원이 없어요. 내 회원 목록에서 "+ 세일즈 대상"을 누르면 여기 담겨요.</p>';
   cartTot(l)}
-function cartTot(l){l=l||cartOf(adminUI()?($('mfilter').value||''):me);const ta=l.reduce((a,m)=>a+m.pros.amt,0),tc=l.reduce((a,m)=>a+m.pros.cnt,0);
+function cartTot(l){l=l||cartOf((adminUI()||isDesk)?($('mfilter').value||''):me);const ta=l.reduce((a,m)=>a+m.pros.amt,0),tc=l.reduce((a,m)=>a+m.pros.cnt,0);
   $('stot').innerHTML=`<span>대상 <b>${l.length}</b>명</span><span>가정 횟수 <b>${tc}</b>회</span><span>가정 결제 <b>${won(ta)}</b></span>${vatOn()?`<span>매출 반영 <b>${won(netOf(ta))}</b> <small class="muted">(부가세 제외)</small></span>`:''}`}
 let xmode=null;
 const xopen=()=>{try{$('xdlg').showModal()}catch(_){$('xdlg').setAttribute('open','')}},xclose=()=>{try{$('xdlg').close()}catch(_){$('xdlg').removeAttribute('open')}xmode=null};
