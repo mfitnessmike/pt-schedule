@@ -55,6 +55,7 @@
       <label>횟수<input id="mf-count" type="number" min="1" step="1" required inputmode="numeric"></label>
       <label>서비스 횟수 <small class="muted">(0원 · 서비스 수업으로 차감)</small><input id="mf-svc" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
       <label class="chk" id="mf-nosw" style="align-self:end"><input type="checkbox" id="mf-nosales"> 내 매출에서 빼기 (양도·배정 등)</label>
+      <label class="chk" id="mf-pksw" hidden style="align-self:end"><input type="checkbox" id="mf-pkgsales"> 매출 적용 (내 매출에 넣기)</label>
       <label id="mf-feew" hidden style="display:none"><input id="mf-fee" type="hidden"></label>
       <label>결제일 (이 달 매출로 자동 집계)<input id="mf-start" type="date" required></label>
       <div class="grp"><button class="b pri" id="mf-save" type="submit">등록</button><button class="b" id="mf-cancel" type="button" hidden>취소</button><button class="b dan" id="mf-del" type="button" hidden>이 회원권 삭제</button></div>
