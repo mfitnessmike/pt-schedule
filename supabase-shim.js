@@ -1,0 +1,315 @@
+/*
+ * PT 일일 스케줄 — Supabase 연결부
+ *
+ * 앱 코드(index.html)는 Claude 아티팩트의 claude.use('db') / claude.use('user')를 부릅니다.
+ * 이 파일은 그 두 가지를 Supabase로 똑같이 흉내 내서, 앱 코드를 거의 고치지 않고 돌아가게 합니다.
+ *
+ *   db.doc('a/b').set(data) / .delete() / .onSnapshot(cb, err)
+ *   db.collection('c').onSnapshot(cb, err)
+ *   db.collection('c').where(field, op, value).onSnapshot(cb, err)
+ *   user.can('data.write') / user.canEdit() / user.id()
+ *
+ * 모든 문서는 Supabase의 public.docs 테이블(collection, id, data jsonb)에 저장됩니다.
+ */
+(function () {
+  'use strict';
+
+  var CFG = window.PT_CONFIG || {};
+  var configured = CFG.url && CFG.anonKey && CFG.url.indexOf('YOUR-') === -1 && CFG.anonKey.indexOf('YOUR-') === -1;
+  var sb = configured && window.supabase ? window.supabase.createClient(CFG.url, CFG.anonKey) : null;
+
+  var session = null;
+  var profile = null;
+
+  // ---------- 작은 UI (로그인 · 승인 대기 · 계정 관리) ----------
+  var CSS = '\
+#ptAuth{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:var(--bg,#fff);padding:20px}\
+#ptAuth .box{width:min(380px,100%);display:grid;gap:12px;font:16px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;color:var(--ink,#15171b)}\
+#ptAuth h2{margin:0;font-size:24px}#ptAuth p{margin:0;color:var(--mut,#666d79);font-size:14px}\
+#ptAuth input{min-height:46px;border:1px solid var(--line,#d9dce1);border-radius:10px;padding:8px 12px;font:inherit;background:var(--bg,#fff);color:inherit}\
+#ptAuth button{min-height:46px;border-radius:10px;border:1px solid var(--ink,#15171b);background:var(--bg,#fff);color:var(--ink,#15171b);font:inherit;font-weight:500;cursor:pointer}\
+#ptAuth button.pri{background:var(--ink,#15171b);color:var(--bg,#fff)}\
+#ptAuth .msg{min-height:1.4em;font-size:14px;color:#f05a3c}\
+#ptAuth .row{display:flex;gap:8px}#ptAuth .row button{flex:1}\
+#ptBar{position:fixed;top:10px;right:10px;z-index:50;display:flex;gap:6px}\
+#ptBar button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line,#d9dce1);background:var(--bg,#fff);color:var(--ink,#15171b);font:14px "IBM Plex Sans KR",system-ui,sans-serif;cursor:pointer}\
+#ptBar button b{display:inline-block;min-width:18px;margin-left:4px;border-radius:999px;background:#f05a3c;color:#fff;font-size:12px}\
+#ptAcc{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.35);display:grid;place-items:center;padding:16px}\
+#ptAcc .box{background:var(--bg,#fff);color:var(--ink,#15171b);border-radius:16px;padding:20px;width:min(520px,100%);max-height:80vh;overflow:auto;font:15px/1.5 "IBM Plex Sans KR",system-ui,sans-serif}\
+#ptAcc h3{margin:0 0 4px}#ptAcc p{margin:0 0 12px;color:var(--mut,#666d79);font-size:13px}\
+#ptAcc li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line,#d9dce1)}\
+#ptAcc ul{list-style:none;margin:0;padding:0}#ptAcc select,#ptAcc button{min-height:36px;border-radius:8px;border:1px solid var(--line,#d9dce1);background:var(--bg,#fff);color:inherit;font:inherit;padding:0 10px;cursor:pointer}\
+@media(max-width:600px){#ptBar{top:6px;right:6px}}';
+
+  function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function whenBody(fn) { if (document.body) fn(); else document.addEventListener('DOMContentLoaded', fn); }
+  whenBody(function () { var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); });
+
+  function showScreen(html, bind) {
+    whenBody(function () {
+      var old = document.getElementById('ptAuth'); if (old) old.remove();
+      var n = el('<div id="ptAuth"><div class="box">' + html + '</div></div>');
+      document.body.appendChild(n); if (bind) bind(n);
+    });
+  }
+  function hideScreen() { var n = document.getElementById('ptAuth'); if (n) n.remove(); }
+
+  function loginScreen(resolve) {
+    showScreen(
+      '<h2>PT 일일 스케줄</h2><p>센터에서 쓰는 이메일로 로그인해 주세요.</p>' +
+      '<input id="ptE" type="email" placeholder="이메일" autocomplete="email">' +
+      '<input id="ptP" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="current-password">' +
+      '<div class="msg" id="ptM"></div>' +
+      '<button class="pri" id="ptIn">로그인</button>' +
+      '<button id="ptUp">처음이에요 · 가입하기</button>' +
+      '<button id="ptReset" style="border:0;min-height:32px;font-size:14px">비밀번호를 잊었어요</button>',
+      function (n) {
+        var E = n.querySelector('#ptE'), P = n.querySelector('#ptP'), M = n.querySelector('#ptM');
+        function busy(b) { n.querySelectorAll('button').forEach(function (x) { x.disabled = b; }); }
+        n.querySelector('#ptIn').onclick = async function () {
+          busy(true); M.textContent = '';
+          var r = await sb.auth.signInWithPassword({ email: E.value.trim(), password: P.value });
+          busy(false);
+          if (r.error) { M.textContent = /confirm/i.test(r.error.message) ? '가입 확인 메일의 링크를 먼저 눌러 주세요.' : '이메일이나 비밀번호가 맞지 않아요.'; return; }
+          session = r.data.session; afterLogin(resolve);
+        };
+        n.querySelector('#ptUp').onclick = async function () {
+          if (P.value.length < 6) { M.textContent = '비밀번호는 6자 이상으로 정해 주세요.'; return; }
+          busy(true); M.textContent = '';
+          var r = await sb.auth.signUp({ email: E.value.trim(), password: P.value, options: { emailRedirectTo: location.origin + location.pathname } });
+          busy(false);
+          if (r.error) { M.textContent = '가입하지 못했어요: ' + r.error.message; return; }
+          if (r.data.session) { session = r.data.session; afterLogin(resolve); return; }
+          M.style.color = 'inherit'; M.textContent = '확인 메일을 보냈어요. 메일의 링크를 누른 뒤 여기서 로그인해 주세요.';
+        };
+        n.querySelector('#ptReset').onclick = async function () {
+          if (!E.value.trim()) { M.textContent = '이메일을 먼저 적어 주세요.'; return; }
+          await sb.auth.resetPasswordForEmail(E.value.trim(), { redirectTo: location.origin + location.pathname });
+          M.style.color = 'inherit'; M.textContent = '비밀번호 재설정 메일을 보냈어요.';
+        };
+        P.addEventListener('keydown', function (e) { if (e.key === 'Enter') n.querySelector('#ptIn').click(); });
+        E.focus();
+      });
+  }
+
+  function newPasswordScreen(resolve) {
+    showScreen('<h2>새 비밀번호</h2><input id="ptP" type="password" placeholder="새 비밀번호 (6자 이상)"><div class="msg" id="ptM"></div><button class="pri" id="ptOk">저장</button>', function (n) {
+      n.querySelector('#ptOk').onclick = async function () {
+        var p = n.querySelector('#ptP').value; if (p.length < 6) { n.querySelector('#ptM').textContent = '6자 이상으로 정해 주세요.'; return; }
+        var r = await sb.auth.updateUser({ password: p });
+        if (r.error) { n.querySelector('#ptM').textContent = r.error.message; return; }
+        afterLogin(resolve);
+      };
+    });
+  }
+
+  async function loadProfile() {
+    var uid = session && session.user && session.user.id; if (!uid) return null;
+    var r = await sb.from('profiles').select('id,email,role').eq('id', uid).maybeSingle();
+    return r.data || null;
+  }
+
+  async function afterLogin(resolve) {
+    profile = await loadProfile();
+    if (!profile || profile.role === 'pending') {
+      showScreen('<h2>승인 기다리는 중</h2><p>' + esc(session.user.email) + ' 계정으로 가입됐어요. 원장님이 승인하면 바로 쓸 수 있어요.</p><button class="pri" id="ptRe">승인됐는지 다시 확인</button><button id="ptOut">로그아웃</button>', function (n) {
+        n.querySelector('#ptRe').onclick = function () { afterLogin(resolve); };
+        n.querySelector('#ptOut').onclick = logout;
+      });
+      return;
+    }
+    hideScreen(); topBar(); resolve();
+  }
+
+  async function logout() {
+    try { localStorage.removeItem('pt-me'); } catch (_) {}
+    await sb.auth.signOut(); location.reload();
+  }
+
+  function topBar() {
+    whenBody(async function () {
+      var old = document.getElementById('ptBar'); if (old) old.remove();
+      var bar = el('<div id="ptBar"></div>');
+      if (profile.role === 'admin') {
+        var b = el('<button type="button">계정 관리</button>'); b.onclick = accounts; bar.appendChild(b);
+        var r = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'pending');
+        if (r.count) b.innerHTML = '계정 관리<b>' + r.count + '</b>';
+      }
+      var o = el('<button type="button" title="' + esc(session.user.email) + '">로그아웃</button>'); o.onclick = logout; bar.appendChild(o);
+      document.body.appendChild(bar);
+    });
+  }
+
+  async function accounts() {
+    var r = await sb.from('profiles').select('id,email,role,created_at').order('created_at');
+    var list = r.data || [];
+    var lab = { admin: '원장 (모든 권한)', trainer: '트레이너', pending: '승인 대기' };
+    var n = el('<div id="ptAcc"><div class="box"><h3>계정 관리</h3><p>새로 가입한 사람은 "승인 대기"예요. 트레이너로 바꾸면 바로 쓸 수 있어요. 그만둔 사람은 "승인 대기"로 되돌리면 접근이 막혀요.</p><ul>' +
+      list.map(function (p) {
+        var me = p.id === session.user.id;
+        return '<li><span>' + esc(p.email) + (me ? ' <small>(나)</small>' : '') + '</span>' +
+          (me ? '<span>' + lab[p.role] + '</span>' :
+            '<select data-id="' + esc(p.id) + '">' + ['pending', 'trainer', 'admin'].map(function (k) { return '<option value="' + k + '"' + (k === p.role ? ' selected' : '') + '>' + lab[k] + '</option>'; }).join('') + '</select>') + '</li>';
+      }).join('') + '</ul><div style="text-align:right;margin-top:12px"><button type="button" id="ptAccX">닫기</button></div></div></div>');
+    document.body.appendChild(n);
+    n.querySelector('#ptAccX').onclick = function () { n.remove(); topBar(); };
+    n.addEventListener('click', function (e) { if (e.target === n) { n.remove(); topBar(); } });
+    n.querySelectorAll('select[data-id]').forEach(function (s) {
+      s.onchange = async function () {
+        var u = await sb.from('profiles').update({ role: s.value }).eq('id', s.dataset.id);
+        if (u.error) { alertBox('바꾸지 못했어요: ' + u.error.message); }
+      };
+    });
+  }
+  function alertBox(t) { var n = el('<div style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:1001;background:#15171b;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px"></div>'); n.textContent = t; document.body.appendChild(n); setTimeout(function () { n.remove(); }, 3500); }
+
+  // ---------- 로그인 준비 ----------
+  var ready = new Promise(function (resolve) {
+    if (!sb) {
+      showScreen('<h2>설정이 필요해요</h2><p>config.js 파일에 Supabase 프로젝트 주소(url)와 anon 키(anonKey)를 넣어 주세요. 자세한 방법은 README를 보세요.</p>');
+      return;
+    }
+    var recovering = /type=recovery/.test(location.hash);
+    sb.auth.onAuthStateChange(function (ev, s) {
+      session = s;
+      if (ev === 'PASSWORD_RECOVERY') newPasswordScreen(resolve);
+    });
+    sb.auth.getSession().then(function (r) {
+      session = r.data.session;
+      if (recovering) return;
+      if (session) afterLogin(resolve); else loginScreen(resolve);
+    });
+  });
+
+  // ---------- 데이터: Firestore 비슷한 인터페이스 ----------
+  var cache = {};      // collection -> { id: data }
+  var loading = {};    // collection -> Promise
+  var subs = {};       // collection -> Set(listener)
+  var channel = null;
+
+  function clone(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
+  function docSnap(id, data) { return { id: id, exists: data != null, data: function () { return clone(data); }, metadata: { fromCache: false } }; }
+
+  function errCode(e) {
+    var m = (e && (e.message || '')) + ' ' + (e && e.code || '');
+    if (/row-level security|42501|permission/i.test(m)) return 'invalid_argument';
+    if (/quota|too large|413/i.test(m)) return 'quota_exceeded';
+    return 'unavailable';
+  }
+
+  async function fetchCollection(c) {
+    var out = {}, from = 0, step = 1000;
+    for (;;) {
+      var r = await sb.from('docs').select('id,data').eq('collection', c).range(from, from + step - 1);
+      if (r.error) throw r.error;
+      r.data.forEach(function (row) { out[row.id] = row.data; });
+      if (r.data.length < step) break;
+      from += step;
+    }
+    return out;
+  }
+
+  function ensure(c) {
+    if (!loading[c]) {
+      loading[c] = fetchCollection(c).then(function (m) { cache[c] = m; return m; });
+      loading[c].catch(function () { delete loading[c]; });
+    }
+    return loading[c];
+  }
+
+  function notify(c) { (subs[c] || new Set()).forEach(function (l) { try { l(); } catch (e) { console.error(e); } }); }
+
+  function startRealtime() {
+    if (channel) return;
+    channel = sb.channel('pt-docs')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, function (p) {
+        var row = p.eventType === 'DELETE' ? p.old : p.new;
+        if (!row || !row.collection) return;
+        var c = row.collection; if (!cache[c]) return;
+        if (p.eventType === 'DELETE') delete cache[c][row.id]; else cache[c][row.id] = row.data;
+        notify(c);
+      })
+      .subscribe(function (status) {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          sb.removeChannel(channel); channel = null; setTimeout(function () { startRealtime(); refetchAll(); }, 3000);
+        }
+      });
+  }
+
+  // 화면을 다시 열거나 인터넷이 다시 연결되면 최신 내용으로 맞춥니다.
+  async function refetchAll() {
+    var cs = Object.keys(cache);
+    for (var i = 0; i < cs.length; i++) {
+      try { cache[cs[i]] = await fetchCollection(cs[i]); notify(cs[i]); } catch (_) {}
+    }
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && session) refetchAll(); });
+  window.addEventListener('online', function () { if (session) refetchAll(); });
+
+  function match(data, f) {
+    if (!f) return true;
+    var v = data && data[f.field], w = f.value;
+    switch (f.op) {
+      case '==': return v === w; case '!=': return v !== w;
+      case '>': return v > w; case '>=': return v >= w;
+      case '<': return v < w; case '<=': return v <= w;
+      default: return true;
+    }
+  }
+
+  function listen(c, build, cb, err) {
+    var alive = true;
+    var fire = function () { if (alive) cb(build(cache[c] || {})); };
+    (subs[c] = subs[c] || new Set()).add(fire);
+    ensure(c).then(function () { startRealtime(); fire(); }, function (e) { if (err) err({ code: errCode(e), message: e.message }); });
+    return function () { alive = false; subs[c].delete(fire); };
+  }
+
+  function collection(c, filter) {
+    return {
+      where: function (field, op, value) { return collection(c, { field: field, op: op, value: value }); },
+      onSnapshot: function (cb, err) {
+        return listen(c, function (m) {
+          return { docs: Object.keys(m).filter(function (id) { return match(m[id], filter); }).map(function (id) { return docSnap(id, m[id]); }) };
+        }, cb, err);
+      }
+    };
+  }
+
+  function doc(path) {
+    var i = path.indexOf('/'), c = path.slice(0, i), id = path.slice(i + 1);
+    return {
+      onSnapshot: function (cb, err) {
+        return listen(c, function (m) { return docSnap(id, m[id] == null ? null : m[id]); }, cb, err);
+      },
+      set: async function (data) {
+        var r = await sb.from('docs').upsert({ collection: c, id: id, data: data, updated_at: new Date().toISOString(), updated_by: session.user.id }, { onConflict: 'collection,id' });
+        if (r.error) throw { code: errCode(r.error), message: r.error.message };
+        if (cache[c]) cache[c][id] = clone(data);
+      },
+      delete: async function () {
+        var r = await sb.from('docs').delete().eq('collection', c).eq('id', id);
+        if (r.error) throw { code: errCode(r.error), message: r.error.message };
+        if (cache[c]) delete cache[c][id];
+      }
+    };
+  }
+
+  var dbApi = { doc: doc, collection: function (c) { return collection(c, null); } };
+
+  var userApi = {
+    id: async function () { return session.user.id; },
+    can: async function (perm) { return perm === 'data.write' ? (profile.role === 'admin' || profile.role === 'trainer') : true; },
+    canEdit: async function () { return profile.role === 'admin'; }
+  };
+
+  window.claude = {
+    use: async function (name) {
+      await ready;
+      if (name === 'db') return dbApi;
+      if (name === 'user') return userApi;
+      return null;
+    }
+  };
+})();
