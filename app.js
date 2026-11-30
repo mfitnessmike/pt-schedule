@@ -139,8 +139,9 @@ function centerSales(ym){const r={pt:0,pkOn:0,pkOff:0,etc:0,ref:0,adj:0,pkOffLis
   Object.values(members).forEach(m=>{const pym=m.start.slice(0,7),base=m.salesAmt!=null?num(m.salesAmt):m.total,rf=m.refund,rym=rf&&rf.date.slice(0,7),fx=m.kind==='fixed';
     if(fx&&!m.from&&pym===ym){r.pk.n++;r.pk.cnt+=m.count;r.pk.amt+=base;m.pkgSales?r.pk.on++:r.pk.off++;r.pk.by[m.tid]=(r.pk.by[m.tid]||0)+1}
     if(m.noSales){if(m.from)return;   // 매출 없이 인계받은 건 원래 회원권에서 이미 셌어요
-      if(pym===ym){const v=netOf(base);if(fx){r.pkOff+=v;r.pkOffList.push(m)}else r.etc+=v;if(rf&&rym===ym)r.ref-=netOf(rf.amt)}
-      else if(rf&&rym===ym&&rf.pen>0)r.ref+=netOf(rf.pen)-netOf(rf.amt);return}
+      if(pym===ym){const v=netOf(base);if(fx){r.pkOff+=v;if(!m.xfer)r.pkOffList.push(m)}else r.etc+=v;if(rf&&rym===ym)r.ref-=netOf(rf.amt)}
+      else if(rf&&rym===ym&&rf.pen>0)r.ref+=netOf(rf.pen)-netOf(rf.amt);
+      const mc=movedOutCenter(m,ym);if(mc>0){if(fx)r.pkOff-=netOf(mc);else r.etc-=netOf(mc)}return}
     // 트레이너 매출과 똑같이: 결제 +, 환불 −, 매출 인계 (보낸 쪽 −, 받은 쪽 +)
     const cat=fx?'pkOn':'pt';
     if(pym===ym){r[cat]+=netOf(base);if(rf&&rym===ym)r.ref-=netOf(rf.amt)}
@@ -149,13 +150,14 @@ function centerSales(ym){const r={pt:0,pkOn:0,pkOff:0,etc:0,ref:0,adj:0,pkOffLis
   Object.values(adjs).filter(a=>a.ym===ym).forEach(a=>r.adj+=num(a.amt));
   r.pkOffList.sort((a,b)=>a.start.localeCompare(b.start));r.total=r.pt+r.pkOn+r.pkOff+r.etc+r.ref+r.adj;return r}
 function payLedger(ym){const out=[],g=v=>Math.round(vatOn()?v:v);
-  Object.values(members).forEach(m=>{if(m.from&&m.noSales)return;const base=m.salesAmt!=null?num(m.salesAmt):m.total,rf=m.refund,mo=movedOut(m,ym);if(mo>0)out.push({d:m.xfer.at,name:m.name,cnt:m.count,amt:-Math.round(mo),t:m.tid,note:`${tName(m.xfer.to)}님에게 매출 인계`});
+  Object.values(members).forEach(m=>{if(m.from&&m.noSales)return;const base=m.salesAmt!=null?num(m.salesAmt):m.total,rf=m.refund,mo=movedOutCenter(m,ym);if(mo>0)out.push({d:m.xfer.at,name:m.name,cnt:m.count,amt:-Math.round(mo),t:m.tid,note:`${tName(m.xfer.to)}님에게 매출 인계`});
     if(m.start.slice(0,7)===ym)out.push({d:m.start,name:m.name,cnt:m.count,amt:Math.round(base),t:m.tid,note:[m.from?'인계받음':'',m.xfer?`→ ${tName(m.xfer.to)} 인계${num(m.xfer.sales)>0?'(매출 포함)':'(매출 없이)'}`:'',m.kind==='fixed'?(m.pkgSales?'패키지(적용)':'패키지(미적용)'):'',m.noSales&&m.kind!=='fixed'?'매출 제외':'',m.salesAmt!=null?'인정액 수정':''].filter(Boolean).join(' ')});
     if(rf&&rf.date.slice(0,7)===ym&&(m.start.slice(0,7)===ym||rf.pen>0)){out.push({d:rf.date,name:m.name,cnt:m.count,amt:-Math.round(num(rf.amt)),t:m.tid,note:'환불'});if(rf.pen>0&&m.start.slice(0,7)!==ym)out.push({d:rf.date,name:m.name,cnt:m.count,amt:Math.round(num(rf.pen)),t:m.tid,note:'위약금'})}});
   Object.values(adjs).filter(a=>a.ym===ym&&a.amt).forEach(a=>out.push({d:ym+'-99',name:'원장 추가 매출',cnt:0,amt:Math.round(vatOn()?a.amt*1.1:a.amt),t:a.tid,note:a.memo||''}));
   return out.sort((a,b)=>a.d.localeCompare(b.d)||a.name.localeCompare(b.name))}
 function movedOut(o,ym){if(!o||!o.xfer||o.noSales||o.salesAmt!=null)return 0;if(String(o.xfer.at||'').slice(0,7)!==ym)return 0;
   const r=receiverOf(o);if(r)return r.noSales?0:(r.salesAmt!=null?num(r.salesAmt):r.total);return num(o.xfer.sales)}
+function movedOutCenter(o,ym){if(!o||!o.xfer||o.salesAmt!=null)return 0;if(String(o.xfer.at||'').slice(0,7)!==ym)return 0;const r=receiverOf(o);if(r)return r.noSales?0:(r.salesAmt!=null?num(r.salesAmt):r.total);return o.noSales?0:num(o.xfer.sales)}
 function receiverOf(o){if(!o||!o.xfer)return null;const c=Object.values(members).filter(r=>r.from&&r.from.tid===o.tid&&r.tid===o.xfer.to&&r.name===o.name);return c.find(r=>r.start===o.xfer.at)||c[0]||null}
 function originOf(r){if(!r||!r.from)return null;const c=Object.values(members).filter(o=>o.xfer&&o.tid===r.from.tid&&o.xfer.to===r.tid&&o.name===r.name);return c.find(o=>o.xfer.at===r.start)||c[0]||null}
 function unsoldXfers(){return Object.values(members).filter(o=>o.xfer&&!o.noSales).map(o=>({o,r:receiverOf(o)})).filter(x=>x.r&&x.r.noSales).sort((a,b)=>String(a.o.xfer.at).localeCompare(String(b.o.xfer.at)))}
