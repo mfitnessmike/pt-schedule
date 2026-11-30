@@ -6,11 +6,11 @@
 <title>PT 일일 스케줄</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261130e">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="config.js"></script>
-<script src="supabase-shim.js"></script>
+<script src="config.js?v=20261130e"></script>
+<script src="supabase-shim.js?v=20261130e"></script>
 </head>
 <body>
 <section class="band"><div class="wrap">
@@ -101,6 +101,7 @@
 <div class="selbar" id="selbar" hidden><span id="selcount"></span><span class="muted" id="selhint">눌러서 칸 추가·빼기 · 선택한 수업을 끌면 함께 이동</span><button class="b pri" id="seladd" type="button" hidden>입력</button><button class="b" id="seloff" type="button">OFF</button><button class="b dan" id="seldel" type="button">삭제</button><button class="b" id="selclear" type="button" hidden>선택 해제</button><button class="b pri" id="seldone" type="button">완료</button></div>
 <dialog id="dlg"><form id="dform">
   <h3 id="dtitle"></h3><p id="dsub"></p>
+  <div id="dtrw" hidden style="margin:0 0 12px"><p class="qlbl">담당 선생님</p><select id="dtr" style="width:100%" aria-label="담당 선생님"></select></div>
   <div class="typerow" id="dtypes"><button type="button" data-ty="">PT 수업</button><button type="button" data-ty="svc">서비스</button><button type="button" data-ty="own">개인 일정</button></div>
   <div class="typerow sub" id="dsub2" hidden><button type="button" data-ty="svc">서비스 수업</button><button type="button" data-ty="ot">OT</button></div>
   <p class="qlbl">시작 시간</p><div class="minrow" id="dmins"></div>
@@ -114,6 +115,6 @@
   <div class="dl" id="dbtns"></div>
 </form></dialog>
 
-<script src="app.js"></script>
+<script src="app.js?v=20261130e"></script>
 </body>
 </html>

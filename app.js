@@ -253,7 +253,7 @@ function renderMine(){
   const k=okColor(t.color);document.documentElement.style.setProperty('--k',k);
   const first=sel.slice(0,8)+'01',last=lastDay(sel.slice(0,7));
   $('sum').innerHTML=`<span>이번 주<b>${count(t.id,mon,addDays(mon,6))}</b></span><span>${d.getMonth()+1}월 전체<b>${count(t.id,first,last)}</b></span>`;
-  $('mlist').innerHTML=Object.values(members).filter(m=>m.tid===t.id&&remainOf(m).remain>0).map(m=>`<option value="${esc(m.name)}"></option>`).join('');
+  $('mlist').innerHTML=Object.values(members).filter(m=>(isDesk||m.tid===t.id)&&!m.xfer&&remainOf(m).remain>0).map(m=>`<option value="${esc(m.name)}"></option>`).join('');
   if(mode==='week'){
     const days=[0,1,2,3,4,5,6].map(i=>addDays(mon,i));
     let h='<thead><tr><th class="h"></th>'+days.map(x=>{const y=fromKey(x),dof=!!(docs[docId(x,t.id)]||{}).dayoff;return `<th class="${x===today?'td':''}${canWrite?' dh':''}${dof?' dayoff':''}" data-day="${x}" title="${canWrite?(dof?'눌러서 OFF 해제':'눌러서 이 날 전체 OFF'):''}">${WD[y.getDay()]}<small>${y.getDate()}</small>${dof?'<span class="offb">OFF</span>':''}</th>`}).join('')+'</tr></thead><tbody>';
@@ -364,7 +364,9 @@ function salesList(tid,edit){const ed=edit&&isAdmin&&canWrite,ls=salesLines(tid,
 let sim={n:'',u:'',s:'',bk:true,sup:''};
 const openDet=new Set();document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.dt){if(d.open)openDet.add(d.dataset.dt);else openDet.delete(d.dataset.dt)}},true);
 function avgUnit(tid){const act=Object.values(members).filter(m=>m.tid===tid&&m.kind!=='fixed'&&m.count>0&&m.total>0);return act.length?Math.round(act.reduce((a,m)=>a+unitOf(m),0)/act.length):0}
-function soldSessions(tid,ym){let n=0,k=0;Object.values(members).forEach(m=>{if(m.tid!==tid||m.noSales||m.from||m.start.slice(0,7)!==ym)return;const rf=m.refund&&m.refund.date.slice(0,7)===ym;n+=rf?num(m.refund.keep):m.count;k++});return {n,k}}
+function soldSessions(tid,ym){let n=0,k=0;Object.values(members).forEach(m=>{if(m.tid!==tid||m.noSales)return;
+  if(m.start.slice(0,7)===ym){const rf=m.refund&&m.refund.date.slice(0,7)===ym;n+=rf?num(m.refund.keep):m.count;k++}
+  const xf=m.xfer;if(xf&&num(xf.sales)>0&&String(xf.at||'').slice(0,7)===ym)n-=num(xf.n)});return {n:Math.max(0,n),k}}
 function simCard(tid,p){const avg=avgUnit(tid)||50000;
   return `<div class="card sim" id="simc" data-tid="${esc(tid)}"><b>정산 계산기</b><p class="muted" style="margin:0">"이만큼 더 하면 얼마 받지?"를 미리 돌려 보는 곳이에요. 저장되지 않아요.</p>
   <label class="chk"><input type="checkbox" id="sim-bk" ${sim.bk?'checked':''}> 이번 달 잡혀 있는 예약 ${p.planN}회까지 다 진행하면</label>
@@ -550,15 +552,17 @@ function openCell(td){
       <div class="s2row"><input id="ds2" list="mlist" placeholder="이 시간에 다른 회원 추가" value="${esc(c.extra?c.extra.name:'')}" autocomplete="off"><button class="b sm pri" type="button" data-a="s2save">${c.extra?'바꾸기':'추가'}</button>${c.extra?'<button class="b sm dan" type="button" data-a="s2del">빼기</button>':''}</div></div>`
       :`<div class="nsrow"><span class="muted">회원이 안 왔나요?</span><button class="b sm" type="button" data-a="nsc" title="수업한 걸로 쳐서 횟수 차감·정산에 넣고, 이 시간에 다른 회원을 넣을 수 있어요">No show 처리</button></div>`)+btn;
   $('dsub').innerHTML=sub;$('dbtns').innerHTML=btn;renderMins();setTimeout(renderType,0);
-  const seen=new Set(),act=[];Object.values(compute().groups).forEach(g=>{const m=g[g.length-1];if(m.tid!==t.id||seen.has(m.name))return;const r=remainOf(m);if(r.remain>0){seen.add(m.name);act.push({name:m.name,remain:r.remain})}});
-  act.sort((a,b)=>a.name.localeCompare(b.name));
-  $('dchips').innerHTML=act.map(a=>`<button type="button" data-pick="${esc(a.name)}" class="${a.name===$('dname').value?'cur':''}">${esc(a.name)}<small>${a.remain}회</small></button>`).join('');
+  const anyT=isDesk&&!c.name,seen=new Set(),act=[];Object.values(compute().groups).forEach(g=>{const m=g[g.length-1],kk=m.tid+'|'+m.name;if((!anyT&&m.tid!==t.id)||seen.has(kk)||m.xfer)return;const r=remainOf(m);if(r.remain>0){seen.add(kk);act.push({name:m.name,remain:r.remain,tid:m.tid})}});
+  act.sort((a,b)=>(a.tid===t.id?0:1)-(b.tid===t.id?0:1)||a.name.localeCompare(b.name));
+  $('dtrw').hidden=!anyT;if(anyT){$('dtr').innerHTML=cfg.trainers.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');$('dtr').value=t.id}
+  $('dchips').innerHTML=act.map(a=>`<button type="button" data-pick="${esc(a.name)}" data-ptid="${esc(a.tid)}" class="${a.name===$('dname').value?'cur':''}">${esc(a.name)}<small>${anyT?esc(tName(a.tid))+' · ':''}${a.remain}회</small></button>`).join('');
   $('dqlbl').hidden=!act.length;
   try{$('dlg').showModal()}catch(_){$('dlg').setAttribute('open','')}
   if(act.length&&matchMedia('(pointer:coarse)').matches){const b=$('dchips').querySelector('button');if(b)b.focus()}else $('dname').focus();
 }
 const closeDlg=()=>{try{$('dlg').close()}catch(_){$('dlg').removeAttribute('open')}editing=null};
-function showReg(){if(!editing)return;const v=$('dname').value.trim();$('dreg').hidden=!v||!!editing.type||!!latestFor(editing.tid,v)}
+const effTid=()=>editing&&!$('dtrw').hidden&&$('dtr').value?$('dtr').value:editing&&editing.tid;
+function showReg(){if(!editing)return;const v=$('dname').value.trim();$('dreg').hidden=!v||!!editing.type||!!latestFor(effTid(),v)}
 function renderType(){if(!editing)return;const ty=editing.type;
   $('dtypes').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.ty===ty||(b.dataset.ty==='svc'&&ty==='ot')));
   $('dsub2').hidden=!(ty==='svc'||ty==='ot');$('dsub2').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.ty===ty));
@@ -572,17 +576,24 @@ $('downs').addEventListener('click',e=>{const b=e.target.closest('[data-own]');i
 $('dpkg').addEventListener('change',()=>{$('dtotal').hidden=$('dpkg').checked;if($('dpkg').checked)$('dtotal').value=''});
 function syncKind(){const pk=$('mf-kind').value==='fixed';$('mf-total').required=!pk;$('mf-nosw').hidden=pk;$('mf-pksw').hidden=!pk;$('mf-feew').hidden=true;$('mf-total').placeholder=pk?'매출 적용할 때만 입력':'예: 660000';$('mf-unit').textContent=pk?'패키지 수업은 1회당 수업료로 정산돼요. "매출 적용"을 켜고 결제 금액을 넣으면 그 금액이 내 매출에도 들어가요.':''}
 $('mf-kind').addEventListener('change',syncKind);
-$('dname').addEventListener('input',()=>{if(editing){if(!editing.type)$('dhint').textContent=hintFor($('dname').value.trim(),editing.tid);showReg()}});
+$('dname').addEventListener('input',()=>{if(!editing)return;const v=$('dname').value.trim();
+  if(!$('dtrw').hidden&&v){const ts=[...new Set(Object.values(members).filter(m=>m.name===v&&!m.xfer&&remainOf(m).remain>0).map(m=>m.tid))];if(ts.length===1)$('dtr').value=ts[0]}
+  if(!editing.type)$('dhint').textContent=hintFor(v,effTid());showReg()});
+$('dtr').addEventListener('change',()=>{if(!editing)return;if(!editing.type)$('dhint').textContent=hintFor($('dname').value.trim(),effTid());showReg()});
 $('dform').addEventListener('submit',e=>{e.preventDefault();if(!editing)return;
-  const {date,hr,tid,c,min,type}=editing,v=$('dname').value.trim();
+  const {date,hr,min,type}=editing,v=$('dname').value.trim(),tid=effTid(),moved=tid!==editing.tid;let c=editing.c;
   const tyl={svc:' [서비스]',ot:' [OT]',own:' [개인 일정]'}[type]||'';
+  if(moved){const busy=(editing.batch||[{d:date,h:hr}]).find(x=>{const k=cell(x.d,tid,x.h);return k.name||k.kind==='blocked'});
+    if(busy){const k=cell(busy.d,tid,busy.h);$('dhint').textContent=`${tName(tid)} 선생님은 ${fmtD(busy.d)} ${busy.h}시에 ${k.kind==='blocked'?'OFF예요':'이미 '+k.name+' 수업이 있어요'}. 다른 시간이나 선생님을 골라 주세요.`;return}
+    c=cell(date,tid,hr)}
+  const where=moved?` → ${tName(tid)} 선생님 일정`:'';
   if(editing.batch){if(!v){$('dname').focus();return}const em=editing.batch,wk=$('drep').checked;
     beginAction(`${v}${tyl} ${em.length}칸 한 번에 ${wk?'매주 반복 등록':'입력'}`,tid);
     const rt=fromMan($('dtotal').value),rc=Math.round(num($('dcount').value));
     if(!type&&!$('dreg').hidden&&rc>0&&($('dpkg').checked||rt>0)){const id=rid(),fee=Math.round(num($('dfee').value)),m={name:v,tid,total:$('dpkg').checked?0:rt,count:rc,start:em[0].d,created:Date.now(),...($('dpkg').checked?{kind:'fixed',noSales:true}:{})};putMember(id,m)}
     if(wk){const seen=new Set(),add=[];em.forEach(x=>{const wd=fromKey(x.d).getDay();if(seen.has(wd+'|'+x.h))return;seen.add(wd+'|'+x.h);add.push({id:rid(),wd,hr:x.h,mn:min,name:v,from:x.d,...(type?{t:type}:{})})});saveReps(tid,[...(reps[tid]||[]),...add])}
     else{const by={};em.forEach(x=>(by[x.d]=by[x.d]||[]).push((s,off,mn,tm)=>{s[x.h]=v;mn[x.h]=min;if(type)tm[x.h]=type;else delete tm[x.h];delete off[x.h]}));applyDays(tid,by)}
-    closeDlg();setSelMode(false);toast(`${v} ${em.length}칸을 넣었어요`+(wk?' (매주 반복)':''),undoLast);return}
+    closeDlg();setSelMode(false);toast(`${v} ${em.length}칸을 넣었어요`+(wk?' (매주 반복)':'')+where,undoLast);return}
   beginAction(`${fmtD(date)} ${hr}:${pad(min)} ${v?v+tyl+($('drep').checked&&!c.rep?' 매주 반복 등록':' 저장'):(c.name||'')+' 비우기'}`,tid);
   const rt=fromMan($('dtotal').value),rc=Math.round(num($('dcount').value));
   if(v&&!type&&!$('dreg').hidden&&rc>0&&($('dpkg').checked||rt>0)){const id=rid(),fee=Math.round(num($('dfee').value)),m={name:v,tid,total:$('dpkg').checked?0:rt,count:rc,start:date,created:Date.now(),...($('dpkg').checked?{kind:'fixed',noSales:true}:{})};putMember(id,m)}
@@ -594,7 +605,7 @@ $('dform').addEventListener('submit',e=>{e.preventDefault();if(!editing)return;
     else if(v===c.rep.name&&min===num(c.rep.mn)&&type===(c.rep.t||''))mutDay(date,tid,(s,off)=>{delete s[hr];delete off[hr]});
     else mutDay(date,tid,(s,off,mn,tm)=>{s[hr]=v;mn[hr]=min;if(type)tm[hr]=type;else delete tm[hr];delete off[hr]});
   }else mutDay(date,tid,(s,off,mn,tm)=>{if(v){s[hr]=v;mn[hr]=min;if(type)tm[hr]=type;else delete tm[hr]}else delete s[hr]});
-  closeDlg()});
+  closeDlg();if(moved&&v)toast(`${v} ${fmtD(date)} ${hr}:${pad(min)}${where}에 넣었어요`,undoLast)});
 $('dbtns').addEventListener('click',e=>{const a=e.target.dataset.a;if(!a||!editing)return;const {date,hr,tid,c}=editing;
   if(editing.batch){if(a==='boff'){const em=editing.batch;closeDlg();$('seloff').onclick()}else closeDlg();setSelMode(false);return}
   if(a!=='x')beginAction(`${fmtD(date)} ${hr}시 ${c.name||(c.rep&&c.rep.name)||''} ${({nsc:'노쇼 처리',nsoff:'노쇼 해제',s2save:'같은 시간 다른 회원 '+(($('ds2')||{}).value||''),s2del:'같은 시간 다른 회원 지우기',clear:'비우기',skip:'이 날 쉬기',restore:'반복대로 되돌리기',stop:'반복 끝내기'})[a]||''}`,tid);
@@ -701,7 +712,7 @@ $('dmins').addEventListener('click',e=>{const b=e.target.closest('[data-min]');i
 let suppressClick=false;
 $('wk').addEventListener('click',e=>{if(suppressClick||selMode)return;openCell(e.target.closest('td.c'))});
 $('wk').addEventListener('contextmenu',e=>{if(e.target.closest('td.c'))e.preventDefault()});
-$('dchips').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(!b||!editing)return;$('dname').value=b.dataset.pick;$('dreg').hidden=true;$('dtotal').value='';$('dcount').value='';
+$('dchips').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(!b||!editing)return;if(!$('dtrw').hidden&&b.dataset.ptid)$('dtr').value=b.dataset.ptid;$('dname').value=b.dataset.pick;$('dreg').hidden=true;$('dtotal').value='';$('dcount').value='';
   const f=$('dform');if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true}))});
 // ---- toast + undo ----
 let toastT=null;
