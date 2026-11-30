@@ -18,7 +18,7 @@ const ymLabel=ym=>{const [y,m]=ym.split('-');return `${y}년 ${Number(m)}월`};
 const shiftYm=(ym,n)=>{const [y,m]=ym.split('-').map(Number);const d=new Date(y,m-1+n,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
 const lastDay=ym=>{const [y,m]=ym.split('-').map(Number);return key(new Date(y,m,0))};
 
-let db=null,live=false,canWrite=true,isAdmin=false,uid=null;
+let db=null,live=false,canWrite=true,isAdmin=false,isDesk=false,uid=null;
 let cfg={name:'',trainers:[]};
 let docs={},reps={},members={},policy={base:50,tiers:[]},pays={};
 let sel=key(new Date()),payYm=sel.slice(0,7);
@@ -140,6 +140,7 @@ function salesFor(tid,ym){
 
 // ---------- routing ----------
 const VIEWS=['mine','board','pay'];
+const isNarrow=()=>matchMedia('(max-width:600px)').matches;
 let claims={},pendingWho=null;
 const lockedTid=()=>{if(isAdmin||!uid)return null;const c=claims[uid];const t=c&&c.tid||(pays[uid]&&pays[uid].tid)||'';return cfg.trainers.some(x=>x.id===t)?t:null};
 const takenBy=tid=>{const e=Object.entries(claims).find(([u,c])=>c&&c.tid===tid&&u!==uid);return e?e[0]:null};
@@ -149,7 +150,7 @@ function claimTrainer(tid){if(!uid||!live||!canWrite)return;if(takenBy(tid)){toa
   me=tid;try{localStorage.setItem('pt-me',me)}catch(_){}pendingWho=null;render();toast(`${tName(tid)}님으로 연결했어요`)}
 let asTrainer=false;const adminUI=()=>isAdmin&&!asTrainer;
 function route(){
-  const h=location.hash.slice(1);
+  let h=location.hash.slice(1);if(isDesk&&h==='pay')h='mine';
   if(h==='members'){view='mine';mode='members'}else{view=VIEWS.includes(h)?h:'mine';if(view==='mine'&&mode==='members')mode='week'}
   render();
 }
@@ -157,18 +158,18 @@ window.addEventListener('hashchange',route);
 
 function fitEvts(){document.querySelectorAll('#wk .evt .nm,#tbl .evt .nm').forEach(nm=>{const ev=nm.parentElement;nm.style.fontSize='';const max=ev.clientWidth-6;if(max<=0)return;
   let fs=parseFloat(getComputedStyle(nm).fontSize)||14,guard=0;while((nm.scrollWidth>max||nm.scrollWidth>nm.clientWidth+1||nm.scrollHeight>ev.clientHeight)&&fs>9&&guard++<14){fs-=0.75;nm.style.fontSize=fs+'px'}})}
-let fitRaf=0;const queueFit=()=>{cancelAnimationFrame(fitRaf);fitRaf=requestAnimationFrame(fitEvts)};
+let fitRaf=0;const queueFit=()=>{cancelAnimationFrame(fitRaf);if(matchMedia('(max-width:600px)').matches)return;fitRaf=requestAnimationFrame(fitEvts)};
 window.addEventListener('resize',queueFit);
 function render(){
   const lk=lockedTid();if(lk&&me!==lk){me=lk;try{localStorage.setItem('pt-me',me)}catch(_){}}
   $('gname').textContent=(cfg.name||'PT')+' 일일 스케줄';
   const opts='<option value="">선택하세요</option>'+cfg.trainers.map(t=>`<option value="${esc(t.id)}"${t.id===me?' selected':''}>${esc(t.name)}</option>`).join('');
-  document.querySelectorAll('.mesel').forEach(s=>{s.innerHTML=opts;s.hidden=!!lockedTid()||(!isAdmin&&live&&!!uid)});
+  document.querySelectorAll('.mesel').forEach(s=>{s.innerHTML=opts;s.hidden=!!lockedTid()||(!isAdmin&&!isDesk&&live&&!!uid)});
   const A=adminUI();
   VIEWS.forEach(v=>{$('v-'+v).hidden=v!==view});
   $('t-mine').classList.toggle('on',view==='mine'&&mode!=='members');$('t-members').classList.toggle('on',view==='mine'&&mode==='members');
   $('t-board').classList.toggle('on',view==='board');$('t-pay').classList.toggle('on',view==='pay');
-  $('t-members').hidden=A;$('t-board').hidden=false;$('t-pay').textContent=A?'정산':'내 매출';
+  $('t-members').hidden=A;$('t-board').hidden=false;$('t-pay').textContent=A?'정산':'내 매출';$('t-pay').hidden=isDesk;$('t-mine').textContent=isDesk?'트레이너 일정':'내 일정';$('t-members').textContent=isDesk?'회원':'내 회원';
   $('t-as').hidden=!isAdmin;$('t-as').textContent=asTrainer?'원장 화면으로':'트레이너 화면 보기';
   $('vmem').hidden=!A;$('mf-tid').closest('label').hidden=!A;$('mfilter').hidden=!A;if($('mfilter').previousElementSibling)$('mfilter').previousElementSibling.hidden=!A;
   $('v-members').hidden=!(view==='mine'&&mode==='members'&&cfg.trainers.some(t=>t.id===me));
@@ -224,8 +225,8 @@ function renderMine(){
   $('who').hidden=!!t;$('mbar').hidden=!t;
   $('vw').classList.toggle('on',mode==='week');$('vm').classList.toggle('on',mode==='month');$('vmem').classList.toggle('on',mode==='members');
   $('mweek').hidden=!t||mode!=='week';$('mmonth').hidden=!t||mode!=='month';$('legend').hidden=!t||mode!=='week';$('sum').hidden=!t||mode==='members';$('mnav').hidden=mode==='members';
-  if(!t)$('goals').innerHTML='';else if(mode==='members')$('goals').innerHTML='';else renderGoals(t);
-  if(!t){$('who').innerHTML=cfg.trainers.length?`<h2 style="margin:0">누구세요?</h2><p class="muted" style="margin:0">${isAdmin?'원장님은 미리보기로 아무 트레이너나 골라 볼 수 있어요.':'처음 한 번만 고르면 돼요. 고른 뒤에는 내 일정만 수정할 수 있어요.'}</p>${pendingWho?`<div class="card" style="display:grid;gap:10px"><b>${esc(tName(pendingWho))}님이 맞나요?</b><span class="muted">한 번 고르면 이 계정은 ${esc(tName(pendingWho))}님 것으로 고정돼요. 다른 트레이너 일정은 수정할 수 없고, 바꾸려면 원장님께 요청해야 해요.</span><div class="grp"><button class="b pri" data-wok="${esc(pendingWho)}">네, 저예요</button><button class="b" data-wno>다시 고를게요</button></div></div>`:`<div class="grid">${cfg.trainers.map(x=>{const tk=!isAdmin&&live&&uid&&takenBy(x.id);return `<button data-who="${esc(x.id)}"${tk?' disabled title="이미 다른 계정이 쓰고 있어요"':''}><i style="background:${okColor(x.color)}"></i>${esc(x.name)}${tk?' <small class="muted">사용 중</small>':''}</button>`}).join('')}</div>`}`:'<p class="muted">아직 트레이너가 없어요. 원장님이 "정산" 탭 아래 센터 설정에서 트레이너를 추가해 주세요.</p>';return}
+  if(!t||isDesk)$('goals').innerHTML='';else if(mode==='members')$('goals').innerHTML='';else renderGoals(t);
+  if(!t){$('who').innerHTML=cfg.trainers.length?`<h2 style="margin:0">누구세요?</h2><p class="muted" style="margin:0">${isDesk?'센터 공용 화면이에요. 일정을 넣을 트레이너를 고르세요. 위쪽에서 언제든 바꿀 수 있어요.':isAdmin?'원장님은 미리보기로 아무 트레이너나 골라 볼 수 있어요.':'처음 한 번만 고르면 돼요. 고른 뒤에는 내 일정만 수정할 수 있어요.'}</p>${pendingWho?`<div class="card" style="display:grid;gap:10px"><b>${esc(tName(pendingWho))}님이 맞나요?</b><span class="muted">한 번 고르면 이 계정은 ${esc(tName(pendingWho))}님 것으로 고정돼요. 다른 트레이너 일정은 수정할 수 없고, 바꾸려면 원장님께 요청해야 해요.</span><div class="grp"><button class="b pri" data-wok="${esc(pendingWho)}">네, 저예요</button><button class="b" data-wno>다시 고를게요</button></div></div>`:`<div class="grid">${cfg.trainers.map(x=>{const tk=!isAdmin&&!isDesk&&live&&uid&&takenBy(x.id);return `<button data-who="${esc(x.id)}"${tk?' disabled title="이미 다른 계정이 쓰고 있어요"':''}><i style="background:${okColor(x.color)}"></i>${esc(x.name)}${tk?' <small class="muted">사용 중</small>':''}</button>`}).join('')}</div>`}`:'<p class="muted">아직 트레이너가 없어요. 원장님이 "정산" 탭 아래 센터 설정에서 트레이너를 추가해 주세요.</p>';return}
   const d=fromKey(sel),mon=monday(sel),today=key(new Date());
   if(mode==='week'){const e=fromKey(addDays(mon,6)),s=fromKey(mon);$('mlbl').textContent=`${s.getMonth()+1}/${s.getDate()} – ${e.getMonth()+1}/${e.getDate()}`}
   else $('mlbl').textContent=`${d.getFullYear()}년 ${d.getMonth()+1}월`;
@@ -373,7 +374,7 @@ function renderSetup(){
 }
 
 // ---------- monthly goals ----------
-let gEdit=null;
+let gEdit=null;const gOpen=new Set();
 function goalDoc(tid){
   if(!live||!uid)return null;
   if(!isAdmin){const c=pays[uid];return c&&c.tid===tid?{path:'pay/'+uid,cur:c}:null}
@@ -394,7 +395,7 @@ function goalProgress(tid,ym){
 }
 function gaugeHtml(o){
   const p=o.goal?Math.round(o.val/o.goal*100):0,[lc,lt]=level(p),w=Math.min(100,p),gw=o.goal?Math.min(100,Math.round(o.ghost/o.goal*100)):0;
-  return `<div class="gauge"><div class="gtop"><span class="gtitle">${o.title}</span><span class="badge ${lc}">${lt}</span></div>
+  return `<div class="gauge${gOpen.has(o.field)?' open':''}" data-gf="${o.field}"><div class="gtop"><span class="gtitle">${o.title}</span><span class="badge ${lc}">${lt}</span></div>
   <div class="gpct">${p}%<small>${esc(o.valText)} / ${esc(o.goalText)}</small></div>
   <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${w}" aria-label="${o.title} 달성률">${gw>w?`<div class="ghost" style="width:${gw}%"></div>`:''}<div class="fill" style="width:0%" data-w="${w}"></div><span class="mk" style="left:50%"></span></div>
   <p class="gnote">${o.note}</p>${o.cmp||''}<div class="gset"><button class="b sm" data-gedit="${o.field}">목표 바꾸기</button></div></div>`;
@@ -426,7 +427,7 @@ function renderGoals(t){
   el.innerHTML=`<div class="goals">${h}</div>`;
   requestAnimationFrame(()=>requestAnimationFrame(()=>el.querySelectorAll('.fill[data-w]').forEach(f=>f.style.width=f.dataset.w+'%')));
 }
-$('goals').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=cfg.trainers.find(x=>x.id===me);if(!t)return;const ym=sel.slice(0,7);
+$('goals').addEventListener('click',e=>{const b=e.target.closest('button');if(!b){const g=e.target.closest('.gauge[data-gf]');if(g&&!e.target.closest('input')){const f=g.dataset.gf;if(gOpen.has(f))gOpen.delete(f);else gOpen.add(f);g.classList.toggle('open')}return}const t=cfg.trainers.find(x=>x.id===me);if(!t)return;const ym=sel.slice(0,7);
   if(b.dataset.glink){if(!uid)return;if(!isAdmin){claimTrainer(b.dataset.glink);return}const data={...(pays[uid]||{}),tid:b.dataset.glink,sales:(pays[uid]&&pays[uid].sales)||{}};pays[uid]=data;writeDoc('pay/'+uid,data);changed()}
   if(b.dataset.gedit){gEdit=b.dataset.gedit;render();const i=$('g-'+gEdit);if(i)i.focus()}
   if(b.dataset.gcancel!=null){gEdit=null;render()}
@@ -443,7 +444,7 @@ function writeDoc(path,data,del){
     else setNote('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
   });
 }
-function changed(){calc=null;render()}
+let renderRaf=0;function changed(){calc=null;if(renderRaf)return;renderRaf=requestAnimationFrame(()=>{renderRaf=0;render()})}
 function saveCfg(){writeDoc('gym/config',{name:cfg.name,trainers:cfg.trainers});changed()}
 // ---- undo stack + change history ----
 let act=null,replaying=false;const undoStack=[];let logs=[];const localLogs=[];
@@ -667,7 +668,7 @@ window.addEventListener('pointerup',()=>{if(!sg)return;const g=sg;sg=null;docume
 window.addEventListener('pointercancel',()=>{sg=null});$('vm').onclick=()=>{mode='month';if(location.hash==='#members')location.hash='#mine';else render()};$('vmem').onclick=()=>{location.hash='#members'};
 $('who').addEventListener('click',e=>{const ok=e.target.closest('[data-wok]');if(ok){claimTrainer(ok.dataset.wok);return}if(e.target.closest('[data-wno]')){pendingWho=null;render();return}
   const b=e.target.closest('[data-who]');if(!b||b.disabled)return;
-  if(!isAdmin&&live&&uid){pendingWho=b.dataset.who;render();return}
+  if(!isAdmin&&!isDesk&&live&&uid){pendingWho=b.dataset.who;render();return}
   me=b.dataset.who;try{localStorage.setItem('pt-me',me)}catch(_){}render()});
 $('bchips').addEventListener('click',e=>{const b=e.target.closest('[data-bd],[data-bw]');if(!b)return;sel=b.dataset.bd||addDays(sel,Number(b.dataset.bw));render()});
 document.addEventListener('change',e=>{if(e.target.classList.contains('mesel')){if(lockedTid())return;me=e.target.value;try{localStorage.setItem('pt-me',me)}catch(_){}render()}});
@@ -698,43 +699,46 @@ function moveSession(tid,fd,fh,td_,th){
   const y=fromKey(td_);
   toast(`${name} → ${y.getMonth()+1}/${y.getDate()}(${WD[y.getDay()]}) ${th}:${pad(src.min)}`+(src.kind==='rep'?' · 이 날만':''),undoLast);
 }
+window.addEventListener('scroll',()=>{if(drag&&!drag.active){clearTimeout(drag.timer);drag=null}if(qs&&!qs.on){clearTimeout(qs.timer);qs=null}},{passive:true});
 // ---- drag to move (mouse: drag · touch: long-press then drag) ----
 let drag=null;
+const stopScroll=e=>{e.preventDefault()};let scrollLocked=false;
+function lockScroll(on){if(on===scrollLocked)return;scrollLocked=on;if(on)document.addEventListener('touchmove',stopScroll,{passive:false});else document.removeEventListener('touchmove',stopScroll)}
 let scrollRaf=null;
 function autoScroll(){if(!drag||!drag.active){scrollRaf=null;return}const y=drag.ly,h=innerHeight,edge=110;let v=0;if(y>h-edge)v=Math.min(18,(y-(h-edge))/4);else if(y<edge)v=-Math.min(18,(edge-y)/4);
   if(v){window.scrollBy(0,v);moveGhost(drag.lx,drag.ly)}scrollRaf=requestAnimationFrame(autoScroll)}
-function endDrag(){if(!drag)return;clearTimeout(drag.timer);drag.td.classList.remove('dragsrc');if(drag.g)drag.g.remove();document.querySelectorAll('#wk td.drop').forEach(n=>n.classList.remove('drop'))}
-function startDrag(x,y){drag.active=true;drag.td.classList.add('dragsrc');const g=document.createElement('div');g.className='ghostcell';g.textContent=drag.name;
+function endDrag(){lockScroll(false);if(!drag)return;clearTimeout(drag.timer);drag.td.classList.remove('dragsrc');if(drag.g)drag.g.remove();document.querySelectorAll('#wk td.drop').forEach(n=>n.classList.remove('drop'))}
+function startDrag(x,y){drag.active=true;lockScroll(true);drag.td.classList.add('dragsrc');const g=document.createElement('div');g.className='ghostcell';g.textContent=drag.name;
   g.style.setProperty('--k',okColor((cfg.trainers.find(t=>t.id===drag.tid)||{}).color));document.body.appendChild(g);drag.g=g;moveGhost(x,y);if(!scrollRaf)scrollRaf=requestAnimationFrame(autoScroll);try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}}
 function moveGhost(x,y){drag.g.style.left=x+'px';drag.g.style.top=y+'px';const el=document.elementFromPoint(x,y);const td=el&&el.closest?el.closest('#wk td.c'):null;
   document.querySelectorAll('#wk td.drop').forEach(n=>n.classList.remove('drop'));if(td&&td!==drag.td&&td.dataset.d)td.classList.add('drop');drag.over=td}
 $('wk').addEventListener('pointerdown',e=>{if(e.button>0||selMode)return;const td=e.target.closest('td.c');if(!td||!canWrite||!td.dataset.d)return;const t=cfg.trainers.find(x=>x.id===me);if(!t)return;
   const c=cell(td.dataset.d,t.id,Number(td.dataset.h));if(!c.name)return;
   drag={td,fd:td.dataset.d,fh:Number(td.dataset.h),name:c.name,x:e.clientX,y:e.clientY,active:false,touch:e.pointerType!=='mouse',tid:t.id,lx:e.clientX,ly:e.clientY};
-  if(drag.touch)drag.timer=setTimeout(()=>{if(drag&&!drag.active)startDrag(drag.lx,drag.ly)},300)});
+  if(drag.touch)drag.timer=setTimeout(()=>{if(drag&&!drag.active)startDrag(drag.lx,drag.ly)},550)});
 window.addEventListener('pointermove',e=>{if(!drag)return;drag.lx=e.clientX;drag.ly=e.clientY;const d=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);
   if(!drag.active){if(drag.touch){if(d>10){clearTimeout(drag.timer);drag=null}return}if(d<6)return;startDrag(e.clientX,e.clientY)}
   e.preventDefault();moveGhost(e.clientX,e.clientY)});
-document.addEventListener('touchmove',e=>{if(drag&&drag.active)e.preventDefault()},{passive:false});
+
 window.addEventListener('pointerup',()=>{if(!drag)return;const was=drag.active,to=drag.over,dd=drag;endDrag();drag=null;
   if(was){suppressClick=true;setTimeout(()=>suppressClick=false,60);if(to&&to!==dd.td&&to.dataset.d)moveSession(dd.tid,dd.fd,dd.fh,to.dataset.d,Number(to.dataset.h))}});
 window.addEventListener('pointercancel',()=>{endDrag();drag=null});
 // ---- quick range select without the button: mouse = drag across empty cells, touch = long-press an empty cell then slide ----
 let qs=null;
-function qsStart(){if(!qs||qs.on)return;qs.on=true;const st=qs.start;selMode=true;pick.clear();document.body.classList.add('selmode');pick.add(st.dataset.d+'|'+st.dataset.h);
+function qsStart(){if(!qs||qs.on)return;qs.on=true;lockScroll(true);const st=qs.start;selMode=true;pick.clear();document.body.classList.add('selmode');pick.add(st.dataset.d+'|'+st.dataset.h);
   sg={tid:qs.tid,start:st,cur:st,moved:true,kind:'select',base:new Set()};updSelbar();
   document.querySelectorAll('#wk td.c').forEach(c=>c.classList.toggle('sel',pick.has(c.dataset.d+'|'+c.dataset.h)));try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}}
 $('wk').addEventListener('pointerdown',e=>{if(e.button>0||selMode||!canWrite)return;const td=e.target.closest('td.c');if(!td||!td.dataset.d)return;const t=cfg.trainers.find(x=>x.id===me);if(!t)return;
   if(cell(td.dataset.d,t.id,Number(td.dataset.h)).name)return;
   qs={tid:t.id,start:td,x:e.clientX,y:e.clientY,touch:e.pointerType!=='mouse',on:false};
-  if(qs.touch){try{td.releasePointerCapture&&td.releasePointerCapture(e.pointerId)}catch(_){}qs.timer=setTimeout(qsStart,350)}});
+  if(qs.touch){try{td.releasePointerCapture&&td.releasePointerCapture(e.pointerId)}catch(_){}qs.timer=setTimeout(qsStart,600)}});
 window.addEventListener('pointermove',e=>{if(!qs||qs.on)return;const d=Math.hypot(e.clientX-qs.x,e.clientY-qs.y);
   if(qs.touch){if(d>10){clearTimeout(qs.timer);qs=null}return}
   const td=tdAt(e.clientX,e.clientY);if(td&&(td.dataset.d!==qs.start.dataset.d||td.dataset.h!==qs.start.dataset.h)){qsStart();
     pick.clear();rectKeys(qs.start,td,qs.tid).forEach(k=>pick.add(k));sg.cur=td;document.querySelectorAll('#wk td.c').forEach(c=>c.classList.toggle('sel',pick.has(c.dataset.d+'|'+c.dataset.h)));updSelbar()}},true);
-document.addEventListener('touchmove',e=>{if(qs&&qs.on)e.preventDefault()},{passive:false});
-window.addEventListener('pointerup',()=>{if(!qs)return;clearTimeout(qs.timer);if(qs.on){suppressClick=true;setTimeout(()=>suppressClick=false,60)}qs=null},true);
-window.addEventListener('pointercancel',()=>{if(qs){clearTimeout(qs.timer);qs=null}});
+
+window.addEventListener('pointerup',()=>{if(!qs)return;clearTimeout(qs.timer);lockScroll(false);if(qs.on){suppressClick=true;setTimeout(()=>suppressClick=false,60)}qs=null},true);
+window.addEventListener('pointercancel',()=>{lockScroll(false);if(qs){clearTimeout(qs.timer);qs=null}});
 $('wk').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openCell(e.target.closest('td.c'))}});
 $('cal').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;sel=b.dataset.go;mode='week';render()});
 $('gsave').onclick=()=>{if(!canWrite)return;cfg.name=$('gin').value.trim();saveCfg()};
@@ -756,7 +760,7 @@ $('sdlg').addEventListener('click',e=>{const b=e.target.closest('[data-cdel]');i
 document.addEventListener('keydown',e=>{if((e.key==='Delete'||e.key==='Backspace')&&selMode&&!document.querySelector('dialog[open]')){const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'))return;if(!$('seldel').disabled){e.preventDefault();$('seldel').onclick()}}});
 function renderMembersSafe(){if(view==='mine'&&mode==='members')render()}
 $('mf-del').onclick=()=>{if(!editMember||!canWrite)return;delMember(editMember)};
-function resetMember(){editMember=null;$('mform').reset();syncKind();$('mf-start').value=key(new Date());$('mf-tid').value=me||(cfg.trainers[0]||{}).id||'';$('mftitle').textContent='회원권 등록';$('mf-save').textContent='등록';$('mf-cancel').hidden=true;$('mf-del').hidden=true;$('mf-del').textContent='이 회원권 삭제';delSure=null;$('mf-unit').textContent=''}
+function resetMember(){editMember=null;if(isNarrow())$('mfdet').open=false;$('mform').reset();syncKind();$('mf-start').value=key(new Date());$('mf-tid').value=me||(cfg.trainers[0]||{}).id||'';$('mftitle').textContent='회원권 등록';$('mf-save').textContent='등록';$('mf-cancel').hidden=true;$('mf-del').hidden=true;$('mf-del').textContent='이 회원권 삭제';delSure=null;$('mf-unit').textContent=''}
 let delSure=null;
 const curYm=()=>key(new Date()).slice(0,7);
 const CHURN=['비용','이사','목표 달성','부상·건강','다른 센터','연락 안 됨','기타'];
@@ -845,9 +849,9 @@ $('mtbl').addEventListener('click',e=>{const b=e.target.closest('button');
     navigator.clipboard.writeText(txt).then(()=>toast('복사했어요. 세션지와 대조해 보세요')).catch(()=>toast('복사가 안 됐어요. 목록을 직접 확인해 주세요'));return}
   if(!canWrite)return;
   if(b.dataset.med){const m=members[b.dataset.med];if(!m)return;editMember=m.id;$('mf-name').value=m.name;$('mf-tid').value=m.tid;$('mf-total').value=toMan(m.total);$('mf-count').value=m.count;$('mf-kind').value=m.kind||'';$('mf-fee').value=m.fee||'';$('mf-start').value=m.start;$('mf-svc').value=m.svc||'';$('mf-nosales').checked=!!m.noSales&&m.kind!=='fixed';syncKind();if(m.kind!=='fixed')$('mf-total').value=toMan(m.total);
-    $('mftitle').textContent='회원권 수정';$('mf-save').textContent='저장';$('mf-cancel').hidden=false;$('mf-del').hidden=false;$('mf-unit').textContent=`1회 단가 ${won(m.total/m.count)}`;$('mf-name').focus()}
+    $('mfdet').open=true;$('mftitle').textContent='회원권 수정';$('mf-save').textContent='저장';$('mf-cancel').hidden=false;$('mf-del').hidden=false;$('mf-unit').textContent=`1회 단가 ${won(m.total/m.count)}`;$('mf-name').focus()}
   if(b.dataset.mre){const m=members[b.dataset.mre];if(!m)return;resetMember();$('mf-name').value=m.name;$('mf-tid').value=m.tid;$('mf-kind').value=m.kind||'';$('mf-fee').value=m.fee||'';syncKind();
-    $('mf-start').value=key(new Date());$('mftitle').textContent=`${m.name} 재등록 (새 회원권)`;$('mf-save').textContent='재등록';$('mf-cancel').hidden=false;
+    $('mfdet').open=true;$('mf-start').value=key(new Date());$('mftitle').textContent=`${m.name} 재등록 (새 회원권)`;$('mf-save').textContent='재등록';$('mf-cancel').hidden=false;
     $('mform').scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>$(m.kind==='fixed'?'mf-count':'mf-total').focus(),300);return}
   if(b.dataset.mdel){delMember(b.dataset.mdel)}
   if(b.dataset.mxfer)openXfer(b.dataset.mxfer);
@@ -875,12 +879,13 @@ $('pay').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 });
 
 // ---------- data ----------
+if(isNarrow())$('mfdet').open=false;
 route();
 (async()=>{
   try{db=await claude.use('db')}catch(_){db=null}
   if(!db){setNote('미리보기 모드예요. 여기서 넣은 내용은 저장되지 않아요.');return}
   live=true;
-  try{const u=await claude.use('user');if(u){const w=await u.can('data.write');if(w===false)canWrite=false;isAdmin=!!(await u.canEdit());uid=await u.id()}}catch(_){}
+  try{const u=await claude.use('user');if(u){const w=await u.can('data.write');if(w===false)canWrite=false;isAdmin=!!(await u.canEdit());isDesk=!isAdmin&&u.role&&(await u.role())==='desk';uid=await u.id();if(isDesk)route()}}catch(_){}
   const timer=setTimeout(()=>setNote('스케줄을 아직 불러오지 못했어요. 연결을 확인해 주세요.'),10000);
   const ready=()=>{clearTimeout(timer);setNote(canWrite?'':'보기 전용이에요. 입력하려면 원장님께 계정 승인을 받아주세요.')};
   const fail=()=>{clearTimeout(timer);setNote('일부 데이터를 불러오지 못했어요. 페이지를 다시 열어주세요.')};

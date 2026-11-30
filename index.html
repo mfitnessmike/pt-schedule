@@ -45,6 +45,7 @@
   </div>
 
   <div id="v-members" hidden>
+    <details id="mfdet" open><summary id="mfsum">＋ 회원권 등록</summary>
     <h2 id="mftitle" style="margin-top:4px">회원권 등록</h2>
     <form class="mform" id="mform">
       <label>회원 이름<input id="mf-name" required maxlength="20" autocomplete="off"></label>
@@ -59,6 +60,7 @@
       <div class="grp"><button class="b pri" id="mf-save" type="submit">등록</button><button class="b" id="mf-cancel" type="button" hidden>취소</button><button class="b dan" id="mf-del" type="button" hidden>이 회원권 삭제</button></div>
     </form>
     <p class="muted" id="mf-unit" style="margin:0 0 6px"></p>
+    </details>
     <div class="bar"><div class="grp"><input id="msearch" type="search" placeholder="회원 이름 검색" aria-label="회원 이름 검색" autocomplete="off"><span class="muted">트레이너</span><select id="mfilter" aria-label="트레이너 거르기"></select>
       <label class="chk" style="margin:0"><input type="checkbox" id="mshowall"> 끝난 회원권도 보기</label><button class="b" id="scart" type="button">📝 세일즈 대상<b id="scartn">0</b></button></div></div>
     <div class="sum" id="msum"></div>

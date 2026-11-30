@@ -31,15 +31,21 @@
 #ptAuth button.pri{background:var(--ink,#15171b);color:var(--bg,#fff)}\
 #ptAuth .msg{min-height:1.4em;font-size:14px;color:#f05a3c}\
 #ptAuth .row{display:flex;gap:8px}#ptAuth .row button{flex:1}\
-#ptBar{position:fixed;top:10px;right:10px;z-index:50;display:flex;gap:6px}\
-#ptBar button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line,#d9dce1);background:var(--bg,#fff);color:var(--ink,#15171b);font:14px "IBM Plex Sans KR",system-ui,sans-serif;cursor:pointer}\
-#ptBar button b{display:inline-block;min-width:18px;margin-left:4px;border-radius:999px;background:#f05a3c;color:#fff;font-size:12px}\
+#ptBar{position:absolute;top:max(10px,env(safe-area-inset-top));right:10px;z-index:60}\
+#ptMenuBtn{width:42px;height:42px;border-radius:12px;border:1px solid var(--line,#d9dce1);background:var(--bg,#fff);color:var(--ink,#15171b);font-size:20px;cursor:pointer;position:relative;touch-action:manipulation}\
+#ptDot{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;line-height:18px;border-radius:999px;background:#f05a3c;color:#fff;font-size:11px;padding:0 4px}\
+#ptMenu{position:absolute;right:0;top:48px;min-width:210px;background:var(--bg,#fff);border:1px solid var(--line,#d9dce1);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:6px;display:grid;font:15px "IBM Plex Sans KR",system-ui,sans-serif}\
+#ptMenu[hidden]{display:none}\
+#ptMenu .who{padding:8px 12px 10px;color:var(--mut,#666d79);font-size:13px;border-bottom:1px solid var(--line,#d9dce1);margin-bottom:4px;word-break:break-all}\
+#ptMenu button{min-height:46px;border:0;background:none;color:var(--ink,#15171b);text-align:left;padding:0 12px;border-radius:10px;font:inherit;cursor:pointer}\
+#ptMenu button:active,#ptMenu button:hover{background:var(--soft,#f3f4f6)}\
+#ptMenu button b{display:inline-block;min-width:18px;margin-left:6px;border-radius:999px;background:#f05a3c;color:#fff;font-size:12px;text-align:center}\
 #ptAcc{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.35);display:grid;place-items:center;padding:16px}\
 #ptAcc .box{background:var(--bg,#fff);color:var(--ink,#15171b);border-radius:16px;padding:20px;width:min(520px,100%);max-height:80vh;overflow:auto;font:15px/1.5 "IBM Plex Sans KR",system-ui,sans-serif}\
 #ptAcc h3{margin:0 0 4px}#ptAcc p{margin:0 0 12px;color:var(--mut,#666d79);font-size:13px}\
 #ptAcc li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line,#d9dce1)}\
 #ptAcc ul{list-style:none;margin:0;padding:0}#ptAcc select,#ptAcc button{min-height:36px;border-radius:8px;border:1px solid var(--line,#d9dce1);background:var(--bg,#fff);color:inherit;font:inherit;padding:0 10px;cursor:pointer}\
-@media(max-width:600px){#ptBar{top:6px;right:6px}}';
+';
 
   function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -130,27 +136,42 @@
   function topBar() {
     whenBody(async function () {
       var old = document.getElementById('ptBar'); if (old) old.remove();
-      var bar = el('<div id="ptBar"></div>');
-      if (profile.role === 'admin') {
-        var b = el('<button type="button">계정 관리</button>'); b.onclick = accounts; bar.appendChild(b);
-        var r = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'pending');
-        if (r.count) b.innerHTML = '계정 관리<b>' + r.count + '</b>';
-      }
-      var o = el('<button type="button" title="' + esc(session.user.email) + '">로그아웃</button>'); o.onclick = logout; bar.appendChild(o);
+      var bar = el('<div id="ptBar"><button type="button" id="ptMenuBtn" aria-label="메뉴" aria-expanded="false">☰<b id="ptDot" hidden></b></button><div id="ptMenu" hidden></div></div>');
       document.body.appendChild(bar);
+      var btn = bar.querySelector('#ptMenuBtn'), menu = bar.querySelector('#ptMenu'), pending = 0;
+      if (profile.role === 'admin') {
+        var r = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'pending');
+        pending = r.count || 0; if (pending) { var d = bar.querySelector('#ptDot'); d.hidden = false; d.textContent = pending; }
+      }
+      function build() {
+        var as = document.getElementById('t-as');
+        menu.innerHTML = '<div class="who">' + esc(session.user.email) + '<br><small>' + ({ admin: '원장', trainer: '트레이너', desk: '센터 공용' }[profile.role] || '') + '</small></div>' +
+          (as && !as.hidden ? '<button type="button" data-m="as">' + esc(as.textContent) + '</button>' : '') +
+          (profile.role === 'admin' ? '<button type="button" data-m="acc">계정 관리' + (pending ? ' <b>' + pending + '</b>' : '') + '</button>' : '') +
+          '<button type="button" data-m="out">로그아웃</button>';
+      }
+      function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+      btn.onclick = function (e) { e.stopPropagation(); if (menu.hidden) { build(); menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); } else close(); };
+      menu.onclick = function (e) {
+        var m = e.target.closest('[data-m]'); if (!m) return; close();
+        if (m.dataset.m === 'as') document.getElementById('t-as').click();
+        if (m.dataset.m === 'acc') accounts();
+        if (m.dataset.m === 'out') logout();
+      };
+      document.addEventListener('click', function (e) { if (!bar.contains(e.target)) close(); });
     });
   }
 
   async function accounts() {
     var r = await sb.from('profiles').select('id,email,role,created_at').order('created_at');
     var list = r.data || [];
-    var lab = { admin: '원장 (모든 권한)', trainer: '트레이너', pending: '승인 대기' };
-    var n = el('<div id="ptAcc"><div class="box"><h3>계정 관리</h3><p>새로 가입한 사람은 "승인 대기"예요. 트레이너로 바꾸면 바로 쓸 수 있어요. 그만둔 사람은 "승인 대기"로 되돌리면 접근이 막혀요.</p><ul>' +
+    var lab = { admin: '원장 (모든 권한)', trainer: '트레이너', desk: '센터 공용', pending: '승인 대기' };
+    var n = el('<div id="ptAcc"><div class="box"><h3>계정 관리</h3><p>새로 가입한 사람은 "승인 대기"예요. 트레이너로 바꾸면 바로 쓸 수 있어요. <b>센터 공용</b>은 센터 컴퓨터용이에요. 모든 트레이너 일정과 회원권을 입력할 수 있지만 정산·매출은 안 보여요. 그만둔 사람은 "승인 대기"로 되돌리면 접근이 막혀요.</p><ul>' +
       list.map(function (p) {
         var me = p.id === session.user.id;
         return '<li><span>' + esc(p.email) + (me ? ' <small>(나)</small>' : '') + '</span>' +
           (me ? '<span>' + lab[p.role] + '</span>' :
-            '<select data-id="' + esc(p.id) + '">' + ['pending', 'trainer', 'admin'].map(function (k) { return '<option value="' + k + '"' + (k === p.role ? ' selected' : '') + '>' + lab[k] + '</option>'; }).join('') + '</select>') + '</li>';
+            '<select data-id="' + esc(p.id) + '">' + ['pending', 'trainer', 'desk', 'admin'].map(function (k) { return '<option value="' + k + '"' + (k === p.role ? ' selected' : '') + '>' + lab[k] + '</option>'; }).join('') + '</select>') + '</li>';
       }).join('') + '</ul><div style="text-align:right;margin-top:12px"><button type="button" id="ptAccX">닫기</button></div></div></div>');
     document.body.appendChild(n);
     n.querySelector('#ptAccX').onclick = function () { n.remove(); topBar(); };
@@ -300,7 +321,8 @@
 
   var userApi = {
     id: async function () { return session.user.id; },
-    can: async function (perm) { return perm === 'data.write' ? (profile.role === 'admin' || profile.role === 'trainer') : true; },
+    can: async function (perm) { return perm === 'data.write' ? (profile.role === 'admin' || profile.role === 'trainer' || profile.role === 'desk') : true; },
+    role: async function () { return profile.role; },
     canEdit: async function () { return profile.role === 'admin'; }
   };
 
