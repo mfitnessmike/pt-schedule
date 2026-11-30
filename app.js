@@ -148,11 +148,21 @@ function centerSales(ym){const r={pt:0,pkOn:0,pkOff:0,etc:0,ref:0,adj:0,pkOffLis
     const xf=m.xfer;if(xf&&num(xf.sales)>0&&String(xf.at||'').slice(0,7)===ym)r[cat]-=netOf(xf.sales)});
   Object.values(adjs).filter(a=>a.ym===ym).forEach(a=>r.adj+=num(a.amt));
   r.pkOffList.sort((a,b)=>a.start.localeCompare(b.start));r.total=r.pt+r.pkOn+r.pkOff+r.etc+r.ref+r.adj;return r}
+function payLedger(ym){const out=[],g=v=>Math.round(vatOn()?v:v);
+  Object.values(members).forEach(m=>{if(m.from&&(m.noSales||Object.values(members).some(o=>o.tid===m.from.tid&&o.name===m.name&&o.xfer)))return;const base=m.salesAmt!=null?num(m.salesAmt):m.total,rf=m.refund;
+    if(m.start.slice(0,7)===ym)out.push({d:m.start,name:m.name,cnt:m.count,amt:Math.round(base),t:m.tid,note:[m.from?'인계받음':'',m.kind==='fixed'?(m.pkgSales?'패키지(적용)':'패키지(미적용)'):'',m.noSales&&m.kind!=='fixed'?'매출 제외':'',m.salesAmt!=null?'인정액 수정':''].filter(Boolean).join(' ')});
+    if(rf&&rf.date.slice(0,7)===ym&&(m.start.slice(0,7)===ym||rf.pen>0)){out.push({d:rf.date,name:m.name,cnt:m.count,amt:-Math.round(num(rf.amt)),t:m.tid,note:'환불'});if(rf.pen>0&&m.start.slice(0,7)!==ym)out.push({d:rf.date,name:m.name,cnt:m.count,amt:Math.round(num(rf.pen)),t:m.tid,note:'위약금'})}});
+  Object.values(adjs).filter(a=>a.ym===ym&&a.amt).forEach(a=>out.push({d:ym+'-99',name:'원장 추가 매출',cnt:0,amt:Math.round(vatOn()?a.amt*1.1:a.amt),t:a.tid,note:a.memo||''}));
+  return out.sort((a,b)=>a.d.localeCompare(b.d)||a.name.localeCompare(b.name))}
 function centerCard(ed){const c=centerSales(payYm),mo=Number(payYm.slice(5)),noAmt=c.pkOffList.filter(m=>!m.total).length,g=v=>vatOn()?v*1.1:v;
   const kv=[['PT 수업',c.pt],['패키지 · 매출 적용',c.pkOn],['패키지 · 매출 미적용',c.pkOff],...(c.etc?[['매출 제외 회원권',c.etc]]:[]),...(c.ref?[['환불·위약금',c.ref]]:[]),...(c.adj?[['원장 추가 매출',c.adj]]:[])];
   return `<div class="card" style="max-width:none;margin:0 0 18px"><div><span class="muted">${mo}월 센터 총매출 (모든 트레이너 합계)</span>${vatOn()?`<div style="display:flex;gap:6px 28px;flex-wrap:wrap;align-items:baseline"><div><div class="big">${won(g(c.total))}</div><span class="muted">부가세 포함</span></div><div><div class="big" style="color:var(--mut)">${won(c.total)}</div><span class="muted">부가세 제외</span></div></div>`:`<div class="big">${won(c.total)}</div>`}<span class="muted">패키지는 트레이너 매출 적용 여부와 상관없이 모두 합쳐요. 인계로 옮긴 매출은 두 번 세지 않아요.${noAmt?` 결제 금액이 비어 있는 패키지 ${noAmt}건은 합계에 안 들어가요.`:''}</span></div>
   <div class="kv">${kv.map(([k,v])=>`<div><span>${k}</span><b>${won(g(v))}</b>${vatOn()?`<span>부가세 제외 ${won(v)}</span>`:''}</div>`).join('')}</div>
   <div style="border-top:1px solid var(--line);padding-top:12px;display:grid;gap:4px"><span class="muted">${mo}월 패키지 판매</span><div><b style="font-size:26px">${c.pk.n}건</b> <span class="muted">총 ${c.pk.cnt}회 · ${won(c.pk.amt)}${vatOn()?' (부가세 포함)':''} · 매출 적용 ${c.pk.on}건 · 미적용 ${c.pk.off}건</span></div>${c.pk.n?`<div class="muted" style="font-size:13px">${cfg.trainers.filter(t=>c.pk.by[t.id]).map(t=>`${esc(t.name)} ${c.pk.by[t.id]}건`).join(' · ')}</div>`:''}</div>
+  ${ed?(()=>{const l=payLedger(payYm),sum=l.reduce((a,x)=>a+x.amt,0);return `<details data-dt="ledger"${openDet.has('ledger')?' open':''} style="border:1px solid var(--line);border-radius:10px;padding:6px 12px"><summary><b>📄 ${mo}월 결제 내역 전체 보기</b>&nbsp;<span class="muted">${l.length}건 · 합계 ${won(sum)} (부가세 포함)</span></summary>
+    <div style="margin:8px 0"><input type="search" data-lsearch placeholder="회원·트레이너 이름 검색" style="width:16em" aria-label="결제 내역 검색"></div>
+    <div class="scroll"><table class="ledger stack" data-ltable><thead><tr><th>결제일</th><th>회원</th><th>트레이너</th><th class="n">횟수</th><th class="n">금액 (부가세 포함)</th><th>비고</th></tr></thead><tbody>${l.map(x=>`<tr data-q="${esc((x.name+' '+tName(x.t)).toLowerCase())}"><td>${x.d.endsWith('-99')?'-':x.d.slice(5).replace('-','/')}</td><td><b>${esc(x.name)}</b></td><td>${esc(tName(x.t))}</td><td class="n">${x.cnt||''}${x.cnt?'회':''}</td><td class="n"${x.amt<0?' style="color:#c0392b"':''}>${won(x.amt)}</td><td>${esc(x.note)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4">합계</td><td class="n" data-lsum>${won(sum)}</td><td></td></tr></tfoot></table></div></details>`})():''}
+  ${ed?`<div class="grp"><button class="b sm" type="button" data-ledger>📋 ${mo}월 결제 내역 복사 (엑셀·대조용)</button><span class="muted" style="font-size:13px">이름 · 횟수 · 결제 금액(부가세 포함) · 트레이너 · 결제일 · 비고 순서로 복사돼요</span></div>`:''}
   ${c.pkOffList.length?`<div><b>트레이너 매출에 안 들어간 패키지 ${c.pkOffList.length}건</b>${ed?' <span class="muted">· [매출 적용]을 누르면 담당 트레이너 매출에 들어가요</span>':''}
   <table class="ledger stack" style="margin-top:6px"><thead><tr><th>회원</th><th>트레이너</th><th>결제일</th><th class="n">결제 금액</th>${ed?'<th></th>':''}</tr></thead><tbody>${c.pkOffList.map(m=>`<tr><td><b>${esc(m.name)}</b> <span class="tag pk">패키지</span></td><td>${esc(tName(m.tid))}</td><td>${esc(m.start)}</td><td class="n">${m.total?won(m.total):ed?`<input type="number" min="0" step="10000" inputmode="numeric" data-pkamt="${esc(m.id)}" placeholder="결제 금액" style="width:8em;min-height:36px" aria-label="${esc(m.name)} 패키지 결제 금액">`:'<span class="muted">금액 미입력</span>'}</td>${ed?`<td><button class="b sm pri" type="button" data-pkon="${esc(m.id)}">매출 적용</button></td>`:''}</tr>`).join('')}</tbody></table></div>`:''}</div>`}
 function autoSales(tid,ym){return salesLines(tid,ym).reduce((a,x)=>a+x.amt,0)}
@@ -194,10 +204,10 @@ function render(){
   VIEWS.forEach(v=>{$('v-'+v).hidden=v!==view});
   $('t-mine').classList.toggle('on',view==='mine'&&mode!=='members');$('t-members').classList.toggle('on',view==='mine'&&mode==='members');
   $('t-board').classList.toggle('on',view==='board');$('t-pay').classList.toggle('on',view==='pay');
-  $('t-members').hidden=A;$('t-board').hidden=false;$('t-pay').textContent=A?'정산':isDesk?'센터 매출':'내 매출';$('t-mine').textContent=isDesk?'트레이너 일정':'내 일정';$('t-members').textContent=isDesk?'회원':'내 회원';
+  $('t-members').hidden=false;$('t-board').hidden=false;$('t-pay').textContent=A?'정산':isDesk?'센터 매출':'내 매출';$('t-mine').textContent=isDesk?'트레이너 일정':'내 일정';$('t-members').textContent=A?'전체 회원':isDesk?'회원':'내 회원';
   $('t-as').hidden=!isAdmin;$('t-as').textContent=asTrainer?'원장 화면으로':'트레이너 화면 보기';
   $('vmem').hidden=!A;const pickT=A||isDesk;$('mf-tid').closest('label').hidden=!pickT;$('mfilter').hidden=!pickT;if($('mfilter').previousElementSibling)$('mfilter').previousElementSibling.hidden=!pickT;
-  $('v-members').hidden=!(view==='mine'&&mode==='members'&&cfg.trainers.some(t=>t.id===me));
+  $('v-members').hidden=!(view==='mine'&&mode==='members'&&(A||isDesk||cfg.trainers.some(t=>t.id===me)));
   $('v-set').hidden=!(view==='pay'&&A);
   if(typeof updSelbar==='function')updSelbar();
   if(view==='board')renderBoard();else if(view==='mine'){renderMine();if(mode==='members')renderMembers()}else renderPay();
@@ -247,6 +257,7 @@ function renderRenew(){
 
 function renderMine(){
   const t=cfg.trainers.find(x=>x.id===me);
+  if(mode==='members'&&(adminUI()||isDesk)){['who','mbar','mweek','mmonth','legend','sum'].forEach(i=>$(i).hidden=true);$('goals').innerHTML='';return}
   $('who').hidden=!!t;$('mbar').hidden=!t;
   $('vw').classList.toggle('on',mode==='week');$('vm').classList.toggle('on',mode==='month');$('vmem').classList.toggle('on',mode==='members');
   $('mweek').hidden=!t||mode!=='week';$('mmonth').hidden=!t||mode!=='month';$('legend').hidden=!t||mode!=='week';$('sum').hidden=!t||mode==='members';$('mnav').hidden=mode==='members';
@@ -288,7 +299,7 @@ function renderMembers(){
   const tOpts=cfg.trainers.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
   const keepTid=$('mf-tid').value;$('mf-tid').innerHTML=tOpts;$('mf-tid').value=(!adminUI()&&!isDesk&&me)||keepTid||me||(cfg.trainers[0]||{}).id||'';
   if(!$('mf-start').value)$('mf-start').value=key(new Date());
-  let f=$('mfilter').value;if(!mfTouched||!(adminUI()||isDesk))f=me;$('mfilter').innerHTML='<option value="">전체</option>'+tOpts;$('mfilter').value=f;
+  let f=$('mfilter').value;if(!(adminUI()||isDesk))f=me;else if(!mfTouched)f='';$('mfilter').innerHTML='<option value="">전체</option>'+tOpts;$('mfilter').value=f;
   const tot=fromMan($('mf-total').value),cnt=num($('mf-count').value);
   $('mf-unit').textContent=tot&&cnt?`1회 단가 ${won(netOf(tot)/cnt)}`+(vatOn()?` (결제 ${won(tot/cnt)}에서 부가세 10% 뺀 금액) · 매출 반영 ${won(netOf(tot))}`:''):'';
   const showAll=$('mshowall').checked;
@@ -403,7 +414,9 @@ function simRun(){const c=$('simc');if(!c)return;const tid=c.dataset.tid,p=payFo
   const nxt=nx&&rateOf(tid,num(nx.rate)).src!=='center'?`<p class="muted" style="margin:6px 0 0">매출을 <b>${manwon(num(nx.min)-sales)}</b> 더 올리면 ${num(nx.rate)}% 구간이 되고, 정산금은 <b>${won(rr*rateAt(num(nx.min))/100+fx+sup)}</b>으로 올라요.</p>`:'';
   $('sim-out').innerHTML=`<div class="simrow"><span>예상 정산금</span><b class="big">${won(pay)}</b>${pay-p.pay>=1?`<span class="tag go">지금보다 +${won(pay-p.pay)}</span>`:''}</div>
    <p class="muted" style="margin:0">수업 매출 ${won(rr)} × ${rate}%${fx?` + 패키지 ${won(fx)}`:''}${sup?` + 영업 지원금 ${won(sup)}`:''} · 이번 달 매출 ${manwon(sales)}</p>${nxt}`}
-document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#simc'))simRun()});
+document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#simc'))simRun();
+  if(e.target.dataset&&e.target.dataset.lsearch!=null){const q=e.target.value.trim().toLowerCase(),tb=e.target.closest('details').querySelector('[data-ltable]');let sum=0;
+    tb.querySelectorAll('tbody tr').forEach(r=>{const on=!q||r.dataset.q.includes(q);r.hidden=!on;if(on)sum+=Number(r.cells[4].textContent.replace(/[^\d-]/g,''))||0});tb.querySelector('[data-lsum]').textContent=won(sum)}});
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#sim-avg');if(!b)return;e.preventDefault();const c=$('simc');if(!c)return;const v=avgUnit(c.dataset.tid);if(v){$('sim-u').value=v;simRun()}});
 
 function renderSetup(){
@@ -939,6 +952,8 @@ $('pay').addEventListener('change',e=>{
   if(t.dataset.tmin!=null||t.dataset.trate!=null){const i=Number(t.dataset.tmin??t.dataset.trate),a=[...(policy.tiers||[])];a[i]={...a[i],[t.dataset.tmin!=null?'min':'rate']:Math.max(0,t.dataset.tmin!=null?fromMan(t.value):num(t.value))};policy.tiers=a;savePolicy()}
 });
 $('pay').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.ledger!=null){const l=payLedger(payYm),txt=l.map(x=>[x.name,x.cnt,(x.amt<0?'-₩':'₩')+Math.abs(x.amt).toLocaleString('ko-KR'),tName(x.t),x.d.endsWith('-99')?'':x.d,x.note].join('\t')).join('\n'),sum=l.reduce((a,x)=>a+x.amt,0);
+    const done=()=>toast(`${l.length}줄 복사했어요 · 합계 ${won(sum)} (부가세 포함)`);navigator.clipboard.writeText(txt).then(done).catch(()=>{const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(_){toast('복사가 안 됐어요')}ta.remove()});return}
   if(b.dataset.pkon&&isAdmin){const m=members[b.dataset.pkon];if(!m)return;const i=(b.closest('tr')||b.parentElement).querySelector('[data-pkamt]'),amt=i?Math.round(num(i.value)):m.total;if(!(amt>0)){toast('결제 금액을 먼저 넣어 주세요');if(i)i.focus();return}setPkgSales(m.id,true,amt);return}
   if(b.dataset.pkoff&&isAdmin){setPkgSales(b.dataset.pkoff,false);return}
   if(b.id==='tadd2'){policy.tiers=[...(policy.tiers||[]),{min:0,rate:num(policy.base)||50}];savePolicy()}
