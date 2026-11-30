@@ -113,6 +113,7 @@ function payFor(tid,ym){
 }
 function linkOf(tid){return Object.entries(pays).find(([id,v])=>v.tid===tid&&!id.startsWith('t-')&&id!=='_rates')}
 let adminRates={},adminPkg={};
+const pkgPrice=()=>{const v=policy.pkgPrice;return v!=null&&v!==''&&Number.isFinite(Number(v))&&Number(v)>0?Number(v):22000};
 const pkgBase=()=>{const v=policy.pkgRate;return v!=null&&v!==''&&Number.isFinite(Number(v))?Math.max(0,Number(v)):20000};
 const pkgRateOf=(tid,ym)=>{const o=pkgOverride(tid,ym);return o!=null?o:pkgBase()};
 function pkgOverride(tid,ym){const v=(adminPkg[ym]||{})[tid];return v==null||v===''?null:Math.max(0,num(v))}
@@ -134,18 +135,18 @@ function salesLines(tid,ym){const out=[];
       const xf=m.xfer;if(xf&&num(xf.sales)>0&&String(xf.at||'').slice(0,7)===ym)out.push({date:xf.at,name:m.name,label:`${tName(xf.to)}님에게 인계 · 매출 이전`+(vatOn()?` (${won(xf.sales)})`:''),amt:-netOf(xf.sales),m,neg:1})}});
   Object.values(adjs).filter(a=>a.tid===tid&&a.ym===ym&&a.amt).forEach(a=>out.push({date:ym+'-'+'99',name:'원장님 추가 매출',label:a.memo||'',amt:a.amt,adj:1}));
   return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}
-function centerSales(ym){const r={pt:0,pkOn:0,pkOff:0,etc:0,ref:0,adj:0,pkOffList:[],pk:{n:0,cnt:0,on:0,off:0,by:{}}};
+function centerSales(ym){const r={pt:0,pkOn:0,pkOff:0,etc:0,ref:0,adj:0,pkOffList:[],pk:{n:0,cnt:0,amt:0,on:0,off:0,by:{}}};
   Object.values(members).forEach(m=>{if(m.from)return;const pym=m.start.slice(0,7),base=m.salesAmt!=null?num(m.salesAmt):m.total,rf=m.refund,rym=rf&&rf.date.slice(0,7);
-    if(pym===ym){const v=netOf(base);if(m.kind==='fixed'){r.pk.n++;r.pk.cnt+=m.count;m.pkgSales?r.pk.on++:r.pk.off++;r.pk.by[m.tid]=(r.pk.by[m.tid]||0)+1;if(m.pkgSales)r.pkOn+=v;else{r.pkOff+=v;r.pkOffList.push(m)}}else if(m.noSales)r.etc+=v;else r.pt+=v;
+    if(pym===ym){const v=netOf(base);if(m.kind==='fixed'){r.pk.n++;r.pk.cnt+=m.count;r.pk.amt+=base;m.pkgSales?r.pk.on++:r.pk.off++;r.pk.by[m.tid]=(r.pk.by[m.tid]||0)+1;if(m.pkgSales)r.pkOn+=v;else{r.pkOff+=v;r.pkOffList.push(m)}}else if(m.noSales)r.etc+=v;else r.pt+=v;
       if(rf&&rym===ym)r.ref-=netOf(rf.amt)}
     else if(rf&&rym===ym)r.ref+=netOf(rf.pen)-(rf.pen>0?netOf(rf.amt):0)});
   Object.values(adjs).filter(a=>a.ym===ym).forEach(a=>r.adj+=num(a.amt));
   r.pkOffList.sort((a,b)=>a.start.localeCompare(b.start));r.total=r.pt+r.pkOn+r.pkOff+r.etc+r.ref+r.adj;return r}
-function centerCard(ed){const c=centerSales(payYm),mo=Number(payYm.slice(5)),noAmt=c.pkOffList.filter(m=>!m.total).length;
+function centerCard(ed){const c=centerSales(payYm),mo=Number(payYm.slice(5)),noAmt=c.pkOffList.filter(m=>!m.total).length,g=v=>vatOn()?v*1.1:v;
   const kv=[['PT 수업',c.pt],['패키지 · 매출 적용',c.pkOn],['패키지 · 매출 미적용',c.pkOff],...(c.etc?[['매출 제외 회원권',c.etc]]:[]),...(c.ref?[['환불·위약금',c.ref]]:[]),...(c.adj?[['원장 추가 매출',c.adj]]:[])];
-  return `<div class="card" style="max-width:none;margin:0 0 18px"><div><span class="muted">${mo}월 센터 총매출 (모든 트레이너 합계${vatOn()?', 부가세 제외':''})</span><div class="big">${won(c.total)}</div><span class="muted">패키지는 트레이너 매출 적용 여부와 상관없이 모두 합쳐요. 인계로 옮긴 매출은 두 번 세지 않아요.${noAmt?` 결제 금액이 비어 있는 패키지 ${noAmt}건은 합계에 안 들어가요.`:''}</span></div>
-  <div class="kv">${kv.map(([k,v])=>`<div><span>${k}</span><b>${won(v)}</b></div>`).join('')}</div>
-  <div style="border-top:1px solid var(--line);padding-top:12px;display:grid;gap:4px"><span class="muted">${mo}월 패키지 판매</span><div><b style="font-size:26px">${c.pk.n}건</b> <span class="muted">총 ${c.pk.cnt}회 · 매출 적용 ${c.pk.on}건 · 미적용 ${c.pk.off}건</span></div>${c.pk.n?`<div class="muted" style="font-size:13px">${cfg.trainers.filter(t=>c.pk.by[t.id]).map(t=>`${esc(t.name)} ${c.pk.by[t.id]}건`).join(' · ')}</div>`:''}</div>
+  return `<div class="card" style="max-width:none;margin:0 0 18px"><div><span class="muted">${mo}월 센터 총매출 (모든 트레이너 합계)</span>${vatOn()?`<div style="display:flex;gap:6px 28px;flex-wrap:wrap;align-items:baseline"><div><div class="big">${won(g(c.total))}</div><span class="muted">부가세 포함</span></div><div><div class="big" style="color:var(--mut)">${won(c.total)}</div><span class="muted">부가세 제외</span></div></div>`:`<div class="big">${won(c.total)}</div>`}<span class="muted">패키지는 트레이너 매출 적용 여부와 상관없이 모두 합쳐요. 인계로 옮긴 매출은 두 번 세지 않아요.${noAmt?` 결제 금액이 비어 있는 패키지 ${noAmt}건은 합계에 안 들어가요.`:''}</span></div>
+  <div class="kv">${kv.map(([k,v])=>`<div><span>${k}</span><b>${won(g(v))}</b>${vatOn()?`<span>부가세 제외 ${won(v)}</span>`:''}</div>`).join('')}</div>
+  <div style="border-top:1px solid var(--line);padding-top:12px;display:grid;gap:4px"><span class="muted">${mo}월 패키지 판매</span><div><b style="font-size:26px">${c.pk.n}건</b> <span class="muted">총 ${c.pk.cnt}회 · ${won(c.pk.amt)}${vatOn()?' (부가세 포함)':''} · 매출 적용 ${c.pk.on}건 · 미적용 ${c.pk.off}건</span></div>${c.pk.n?`<div class="muted" style="font-size:13px">${cfg.trainers.filter(t=>c.pk.by[t.id]).map(t=>`${esc(t.name)} ${c.pk.by[t.id]}건`).join(' · ')}</div>`:''}</div>
   ${c.pkOffList.length?`<div><b>트레이너 매출에 안 들어간 패키지 ${c.pkOffList.length}건</b>${ed?' <span class="muted">· [매출 적용]을 누르면 담당 트레이너 매출에 들어가요</span>':''}
   <table class="ledger stack" style="margin-top:6px"><thead><tr><th>회원</th><th>트레이너</th><th>결제일</th><th class="n">결제 금액</th>${ed?'<th></th>':''}</tr></thead><tbody>${c.pkOffList.map(m=>`<tr><td><b>${esc(m.name)}</b> <span class="tag pk">패키지</span></td><td>${esc(tName(m.tid))}</td><td>${esc(m.start)}</td><td class="n">${m.total?won(m.total):ed?`<input type="number" min="0" step="10000" inputmode="numeric" data-pkamt="${esc(m.id)}" placeholder="결제 금액" style="width:8em;min-height:36px" aria-label="${esc(m.name)} 패키지 결제 금액">`:'<span class="muted">금액 미입력</span>'}</td>${ed?`<td><button class="b sm pri" type="button" data-pkon="${esc(m.id)}">매출 적용</button></td>`:''}</tr>`).join('')}</tbody></table></div>`:''}</div>`}
 function autoSales(tid,ym){return salesLines(tid,ym).reduce((a,x)=>a+x.amt,0)}
@@ -333,6 +334,7 @@ function renderPay(){
     <h3>수업료 비율 기준</h3>
     <div class="tiers" id="tiers">
       <label class="chk"><input type="checkbox" id="pvat" ${policy.vat!==false?'checked':''} ${dis}> 결제 금액에서 부가세 10%를 빼고 매출·1회 단가를 계산 (132만 원 결제 → 매출 120만 원)</label>
+      <div class="tr2"><span>패키지 1회 판매가 (부가세 포함)</span><input type="number" min="0" step="1000" id="ppkgprice" value="${esc(pkgPrice())}" ${dis} style="width:8em"><span>원 (패키지 등록 시 횟수 × 이 금액이 결제 금액으로 자동 입력돼요)</span></div>
       <div class="tr2"><span>패키지 1회 수업료 기본</span><input type="number" min="0" step="1000" id="ppkg" value="${esc(pkgBase())}" ${dis} style="width:8em"><span>원 (매출 구간을 못 채운 달에는 위 표에서 트레이너별로 낮춰 넣으세요)</span></div>
       <div class="tr2"><span>기본 비율</span><input type="number" min="0" max="100" class="pct" id="pbase" value="${esc(num(policy.base)||50)}" ${dis}><span>%</span></div>
       ${(policy.tiers||[]).map((x,i)=>`<div class="tr2">월 매출<input type="number" min="0" step="100000" data-tmin="${i}" value="${esc(num(x.min))}" ${dis}>원 이상이면<input type="number" min="0" max="100" data-trate="${i}" value="${esc(num(x.rate))}" style="width:5em" ${dis}>%<button class="b sm dan" data-tdel="${i}" ${dis}>삭제</button></div>`).join('')}
@@ -474,7 +476,7 @@ let act=null,replaying=false;const undoStack=[];let logs=[];const localLogs=[];
 const fmtD=d=>`${Number(d.slice(5,7))}/${Number(d.slice(8))}`;
 function beginAction(msg,tid){if(replaying)return;if(act){if(msg&&act.generic){act.msg=msg;act.generic=false}return}
   act={msg:msg||'일정 수정',generic:!msg,tid,days:{},reps:{},mems:{}};queueMicrotask(endAction)}
-const memData=m=>{if(!m)return null;const {id,...r}=m;return JSON.parse(JSON.stringify(r))};
+const memData=m=>{if(!m)return null;const {id,_auto,...r}=m;return JSON.parse(JSON.stringify(r))};
 function putMember(id,m){if(!replaying){if(!act)beginAction('',m?m.tid:(members[id]||{}).tid);if(!(id in act.mems))act.mems[id]={id,before:memData(members[id])}}
   if(m){members[id]={id,...m};writeDoc('members/'+id,m)}else{delete members[id];writeDoc('members/'+id,null,true)}calc=null}
 function endAction(){const a=act;act=null;if(!a)return;
@@ -517,7 +519,7 @@ function saveSales(tid,val){
   const sales={...((cur&&cur.sales)||{})};if(v==null)delete sales[payYm];else sales[payYm]=v;
   const data={...(cur||{}),tid,sales};pays[path.slice(4)]=data;changed();writeDoc(path,data);
 }
-function savePolicy(){writeDoc('gym/policy',{base:num(policy.base)||50,tiers:policy.tiers||[],vat:policy.vat!==false,...(policy.pkgRate!=null?{pkgRate:policy.pkgRate}:{})});calc=null;changed()}
+function savePolicy(){writeDoc('gym/policy',{base:num(policy.base)||50,tiers:policy.tiers||[],vat:policy.vat!==false,...(policy.pkgRate!=null?{pkgRate:policy.pkgRate}:{}),...(policy.pkgPrice!=null?{pkgPrice:policy.pkgPrice}:{})});calc=null;changed()}
 
 // ---------- schedule dialog ----------
 function hintFor(name,tid){
@@ -574,8 +576,10 @@ $('dtypes').addEventListener('click',e=>{const b=e.target.closest('[data-ty]');i
 $('dsub2').addEventListener('click',e=>{const b=e.target.closest('[data-ty]');if(!b||!editing)return;editing.type=b.dataset.ty;renderType()});
 $('downs').addEventListener('click',e=>{const b=e.target.closest('[data-own]');if(!b||!editing)return;$('dname').value=b.dataset.own;const f=$('dform');if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true}))});
 $('dpkg').addEventListener('change',()=>{$('dtotal').hidden=$('dpkg').checked;if($('dpkg').checked)$('dtotal').value=''});
-function syncKind(){const pk=$('mf-kind').value==='fixed';$('mf-total').required=!pk;$('mf-nosw').hidden=pk;$('mf-pksw').hidden=!pk;$('mf-feew').hidden=true;$('mf-total').placeholder=pk?'매출 적용할 때만 입력':'예: 660000';$('mf-unit').textContent=pk?'패키지 수업은 1회당 수업료로 정산돼요. "매출 적용"을 켜고 결제 금액을 넣으면 그 금액이 내 매출에도 들어가요.':''}
+function pkgAutoFill(){if($('mf-kind').value!=='fixed')return;const c=Math.round(num($('mf-count').value));if(c>0&&($('mf-total').value===''||$('mf-total').dataset.auto==='1')){$('mf-total').value=Math.round(c*pkgPrice());$('mf-total').dataset.auto='1'}}
+function syncKind(){const pk=$('mf-kind').value==='fixed';pkgAutoFill();$('mf-total').required=!pk;$('mf-nosw').hidden=pk;$('mf-pksw').hidden=!pk;$('mf-feew').hidden=true;$('mf-total').placeholder=pk?'매출 적용할 때만 입력':'예: 660000';$('mf-unit').textContent=pk?`패키지 결제 금액은 횟수 × ${won(pkgPrice())}(부가세 포함)으로 자동 입력돼요. 센터 총매출에는 항상 들어가고, "매출 적용"을 켜야 내 매출에도 들어가요.`:''}
 $('mf-kind').addEventListener('change',syncKind);
+$('mf-count').addEventListener('input',pkgAutoFill);$('mf-total').addEventListener('input',()=>{$('mf-total').dataset.auto='0'});
 $('dname').addEventListener('input',()=>{if(!editing)return;const v=$('dname').value.trim();
   if(!$('dtrw').hidden&&v){const ts=[...new Set(Object.values(members).filter(m=>m.name===v&&!m.xfer&&remainOf(m).remain>0).map(m=>m.tid))];if(ts.length===1)$('dtr').value=ts[0]}
   if(!editing.type)$('dhint').textContent=hintFor(v,effTid());showReg()});
@@ -792,7 +796,7 @@ $('sdlg').addEventListener('click',e=>{const b=e.target.closest('[data-cdel]');i
 document.addEventListener('keydown',e=>{if((e.key==='Delete'||e.key==='Backspace')&&selMode&&!document.querySelector('dialog[open]')){const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'))return;if(!$('seldel').disabled){e.preventDefault();$('seldel').onclick()}}});
 function renderMembersSafe(){if(view==='mine'&&mode==='members')render()}
 $('mf-del').onclick=()=>{if(!editMember||!canWrite)return;delMember(editMember)};
-function resetMember(){editMember=null;if(isNarrow())$('mfdet').open=false;$('mform').reset();syncKind();$('mf-start').value=key(new Date());$('mf-tid').value=me||(cfg.trainers[0]||{}).id||'';$('mftitle').textContent='회원권 등록';$('mf-save').textContent='등록';$('mf-cancel').hidden=true;$('mf-del').hidden=true;$('mf-del').textContent='이 회원권 삭제';delSure=null;$('mf-unit').textContent=''}
+function resetMember(){editMember=null;$('mf-total').dataset.auto='';if(isNarrow())$('mfdet').open=false;$('mform').reset();syncKind();$('mf-start').value=key(new Date());$('mf-tid').value=me||(cfg.trainers[0]||{}).id||'';$('mftitle').textContent='회원권 등록';$('mf-save').textContent='등록';$('mf-cancel').hidden=true;$('mf-del').hidden=true;$('mf-del').textContent='이 회원권 삭제';delSure=null;$('mf-unit').textContent=''}
 let delSure=null;
 const curYm=()=>key(new Date()).slice(0,7);
 const CHURN=['비용','이사','목표 달성','부상·건강','다른 센터','연락 안 됨','기타'];
@@ -864,8 +868,8 @@ $('mform').addEventListener('submit',e=>{e.preventDefault();if(!canWrite)return;
   const name=$('mf-name').value.trim(),tid=$('mf-tid').value,total=Math.max(0,fromMan($('mf-total').value)),cnt=Math.max(1,Math.round(num($('mf-count').value))),start=$('mf-start').value;
   if(!name||!tid||!start)return;
   const kind=$('mf-kind').value==='fixed'?'fixed':'',fee=Math.max(0,Math.round(num($('mf-fee').value)));
-  const id=editMember||rid();const old=members[id]||{};const svc=Math.max(0,Math.round(num($('mf-svc').value)));if(kind&&$('mf-pkgsales').checked&&!(total>0)){$('mf-unit').textContent='매출 적용을 켜려면 결제 금액을 넣어 주세요.';$('mf-total').focus();return}
-  const m0=kind?{name,tid,total,count:cnt,start,created:old.created||Date.now(),kind:'fixed',...(old.fee?{fee:old.fee}:{}),...($('mf-pkgsales').checked?{pkgSales:true}:{noSales:true})}:{name,tid,total,count:cnt,start,created:old.created||Date.now(),...($('mf-nosales').checked?{noSales:true}:{})};
+  const id=editMember||rid();const old=members[id]||{};const svc=Math.max(0,Math.round(num($('mf-svc').value)));const ptot=kind&&!(total>0)?Math.round(cnt*pkgPrice()):total;
+  const m0=kind?{name,tid,total:ptot,count:cnt,start,created:old.created||Date.now(),kind:'fixed',...(old.fee?{fee:old.fee}:{}),...($('mf-pkgsales').checked?{pkgSales:true}:{noSales:true})}:{name,tid,total,count:cnt,start,created:old.created||Date.now(),...($('mf-nosales').checked?{noSales:true}:{})};
   const keep=['pros','churn','refund','xfer','from','salesAmt'];keep.forEach(k=>{if(old[k])m0[k]=JSON.parse(JSON.stringify(old[k]))});const m=svc?{...m0,svc}:m0;
   beginAction(`${m.name} 회원권 ${members[id]?'수정':'등록'}`,m.tid);putMember(id,m);resetMember();changed()});
 $('msearch').addEventListener('input',render);
@@ -892,7 +896,7 @@ $('mtbl').addEventListener('click',e=>{const b=e.target.closest('button');
   if(b.dataset.pks){const m=members[b.dataset.pks];if(!m)return;
     if(!m.pkgSales&&!(m.total>0)){const eb=document.createElement('button');eb.dataset.med=m.id;$('mtbl').appendChild(eb);eb.click();eb.remove();$('mf-pkgsales').checked=true;syncKind();$('mf-unit').textContent='결제 금액을 넣고 저장하면 이 패키지가 매출에 들어가요.';$('mf-total').focus();return}
     setPkgSales(m.id,!m.pkgSales);return}
-  if(b.dataset.med){const m=members[b.dataset.med];if(!m)return;editMember=m.id;$('mf-name').value=m.name;$('mf-tid').value=m.tid;$('mf-total').value=toMan(m.total);$('mf-count').value=m.count;$('mf-kind').value=m.kind||'';$('mf-fee').value=m.fee||'';$('mf-start').value=m.start;$('mf-svc').value=m.svc||'';$('mf-nosales').checked=!!m.noSales&&m.kind!=='fixed';$('mf-pkgsales').checked=!!m.pkgSales;syncKind();$('mf-total').value=m.total?toMan(m.total):'';
+  if(b.dataset.med){const m=members[b.dataset.med];if(!m)return;editMember=m.id;$('mf-name').value=m.name;$('mf-tid').value=m.tid;$('mf-total').value=toMan(m.total);$('mf-count').value=m.count;$('mf-kind').value=m.kind||'';$('mf-fee').value=m.fee||'';$('mf-start').value=m.start;$('mf-svc').value=m.svc||'';$('mf-nosales').checked=!!m.noSales&&m.kind!=='fixed';$('mf-pkgsales').checked=!!m.pkgSales;$('mf-total').dataset.auto=m._auto?'1':'0';$('mf-total').value=m.total?toMan(m.total):'';syncKind();
     $('mfdet').open=true;$('mftitle').textContent='회원권 수정';$('mf-save').textContent='저장';$('mf-cancel').hidden=false;$('mf-del').hidden=false;$('mf-unit').textContent=`1회 단가 ${won(m.total/m.count)}`;$('mf-name').focus()}
   if(b.dataset.mre){const m=members[b.dataset.mre];if(!m)return;resetMember();$('mf-name').value=m.name;$('mf-tid').value=m.tid;$('mf-kind').value=m.kind||'';$('mf-fee').value=m.fee||'';$('mf-pkgsales').checked=!!m.pkgSales;syncKind();
     $('mfdet').open=true;$('mf-start').value=key(new Date());$('mftitle').textContent=`${m.name} 재등록 (새 회원권)`;$('mf-save').textContent='재등록';$('mf-cancel').hidden=false;
@@ -914,6 +918,7 @@ $('pay').addEventListener('change',e=>{
   if(t.dataset.myrate!=null)saveMyRate(t.value);
   if(t.dataset.samt&&isAdmin){const m=members[t.dataset.samt];if(m){const v=Math.max(0,Math.round(num(t.value))),d=memData(m);if(t.value===''||v===m.total)delete d.salesAmt;else d.salesAmt=v;beginAction(`${m.name} 매출 수정 → ${won(d.salesAmt!=null?d.salesAmt:m.total)}`,m.tid);putMember(m.id,d);changed();toast(`${m.name} 매출을 고쳤어요`,undoLast)}}
   if(t.id==='pvat'){policy.vat=t.checked;savePolicy()}
+  if(t.id==='ppkgprice'){policy.pkgPrice=Math.max(0,Math.round(num(t.value)));Object.values(members).forEach(m=>{if(m._auto)m.total=Math.round(m.count*pkgPrice())});savePolicy()}
   if(t.id==='ppkg'){policy.pkgRate=Math.max(0,Math.round(num(t.value)));savePolicy()}
   if(t.id==='pbase'){policy.base=Math.min(100,Math.max(0,num(t.value)));savePolicy()}
   if(t.dataset.tmin!=null||t.dataset.trate!=null){const i=Number(t.dataset.tmin??t.dataset.trate),a=[...(policy.tiers||[])];a[i]={...a[i],[t.dataset.tmin!=null?'min':'rate']:Math.max(0,t.dataset.tmin!=null?fromMan(t.value):num(t.value))};policy.tiers=a;savePolicy()}
@@ -940,7 +945,7 @@ route();
   db.doc('gym/config').onSnapshot(snap=>{const v=snap.exists?snap.data()||{}:{};
     cfg={name:typeof v.name==='string'?v.name:'',trainers:Array.isArray(v.trainers)?v.trainers.filter(t=>t&&typeof t.id==='string'&&typeof t.name==='string'):[]};
     if(!snap.metadata.fromCache)ready();changed()},fail);
-  db.doc('gym/policy').onSnapshot(snap=>{const v=snap.exists?snap.data()||{}:{};policy={base:num(v.base)||50,tiers:Array.isArray(v.tiers)?v.tiers.filter(x=>x&&typeof x==='object'):[],vat:v.vat!==false,...(v.pkgRate!=null&&Number.isFinite(Number(v.pkgRate))?{pkgRate:Number(v.pkgRate)}:{})};calc=null;changed()},()=>{});
+  db.doc('gym/policy').onSnapshot(snap=>{const v=snap.exists?snap.data()||{}:{};policy={base:num(v.base)||50,tiers:Array.isArray(v.tiers)?v.tiers.filter(x=>x&&typeof x==='object'):[],vat:v.vat!==false,...(v.pkgRate!=null&&Number.isFinite(Number(v.pkgRate))?{pkgRate:Number(v.pkgRate)}:{}),...(v.pkgPrice!=null&&Number.isFinite(Number(v.pkgPrice))?{pkgPrice:Number(v.pkgPrice)}:{})};Object.values(members).forEach(m=>{if(m._auto)m.total=Math.round(m.count*pkgPrice())});calc=null;changed()},()=>{});
   db.collection('slots').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};
     if(typeof v.date==='string'&&typeof v.tid==='string')m[d.id]={date:v.date,tid:v.tid,s:(v.s&&typeof v.s==='object')?v.s:{},off:(v.off&&typeof v.off==='object')?v.off:{},mn:(v.mn&&typeof v.mn==='object')?v.mn:{},t:(v.t&&typeof v.t==='object')?v.t:{},x:(v.x&&typeof v.x==='object')?v.x:{},ns:(v.ns&&typeof v.ns==='object')?v.ns:{},s2:(v.s2&&typeof v.s2==='object')?v.s2:{},mn2:(v.mn2&&typeof v.mn2==='object')?v.mn2:{},dayoff:v.dayoff===true}});docs=m;changed()},fail);
   db.collection('repeats').onSnapshot(snap=>{const r={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};
@@ -948,11 +953,11 @@ route();
   db.collection('logs').where('date','>=',addDays(key(new Date()),-14)).onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};m[d.id]={date:v.date,entries:Array.isArray(v.entries)?v.entries.filter(x=>x&&typeof x.msg==='string'&&typeof x.at==='number'):[]}});logDocs=m;rebuildLogs()},()=>{});
   db.collection('notes').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(typeof v.text==='string'&&typeof v.name==='string')m[d.id]={tid:v.tid,name:v.name,text:v.text.slice(0,300),at:num(v.at)}});notes=m;changed()},()=>{});
   db.collection('members').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};
-    if(typeof v.name==='string'&&typeof v.tid==='string'&&typeof v.start==='string'&&num(v.count)>0)m[d.id]={id:d.id,name:v.name.trim(),tid:v.tid,total:Math.max(0,num(v.total)),count:Math.round(num(v.count)),start:v.start,created:num(v.created),kind:v.kind==='fixed'?'fixed':'',fee:Math.max(0,num(v.fee)),svc:Math.max(0,Math.round(num(v.svc))),noSales:v.noSales===true||(v.kind==='fixed'&&v.pkgSales!==true),...(v.kind==='fixed'&&v.pkgSales===true?{pkgSales:true}:{}),...(v.salesAmt!=null&&v.salesAmt!==''&&Number.isFinite(Number(v.salesAmt))?{salesAmt:Math.max(0,Math.round(num(v.salesAmt)))}:{}),...(v.pros&&typeof v.pros==='object'?{pros:{amt:Math.max(0,num(v.pros.amt)),cnt:Math.max(0,Math.round(num(v.pros.cnt))),ym:typeof v.pros.ym==='string'?v.pros.ym:key(new Date()).slice(0,7)}}:{}),
+    if(typeof v.name==='string'&&typeof v.tid==='string'&&typeof v.start==='string'&&num(v.count)>0){const autoT=v.kind==='fixed'&&!(num(v.total)>0);m[d.id]={id:d.id,name:v.name.trim(),tid:v.tid,total:autoT?Math.round(Math.round(num(v.count))*pkgPrice()):Math.max(0,num(v.total)),...(autoT?{_auto:true}:{}),count:Math.round(num(v.count)),start:v.start,created:num(v.created),kind:v.kind==='fixed'?'fixed':'',fee:Math.max(0,num(v.fee)),svc:Math.max(0,Math.round(num(v.svc))),noSales:v.noSales===true||(v.kind==='fixed'&&v.pkgSales!==true),...(v.kind==='fixed'&&v.pkgSales===true?{pkgSales:true}:{}),...(v.salesAmt!=null&&v.salesAmt!==''&&Number.isFinite(Number(v.salesAmt))?{salesAmt:Math.max(0,Math.round(num(v.salesAmt)))}:{}),...(v.pros&&typeof v.pros==='object'?{pros:{amt:Math.max(0,num(v.pros.amt)),cnt:Math.max(0,Math.round(num(v.pros.cnt))),ym:typeof v.pros.ym==='string'?v.pros.ym:key(new Date()).slice(0,7)}}:{}),
       ...(v.refund&&typeof v.refund==='object'&&typeof v.refund.date==='string'?{refund:{amt:Math.max(0,num(v.refund.amt)),pen:Math.max(0,num(v.refund.pen)),date:v.refund.date,keep:Math.max(0,num(v.refund.keep))}}:{}),
       ...(v.xfer&&typeof v.xfer==='object'&&typeof v.xfer.to==='string'?{xfer:{n:Math.max(0,num(v.xfer.n)),to:v.xfer.to,at:String(v.xfer.at||''),...(num(v.xfer.sales)>0?{sales:num(v.xfer.sales)}:{})}}:{}),
       ...(v.from&&typeof v.from==='object'&&typeof v.from.tid==='string'?{from:{tid:v.from.tid}}:{}),
-      ...(v.churn&&typeof v.churn==='object'?{churn:{reason:typeof v.churn.reason==='string'?v.churn.reason:'기타',at:typeof v.churn.at==='string'?v.churn.at:''}}:{})}});members=m;changed()},()=>{});
+      ...(v.churn&&typeof v.churn==='object'?{churn:{reason:typeof v.churn.reason==='string'?v.churn.reason:'기타',at:typeof v.churn.at==='string'?v.churn.at:''}}:{})}}});members=m;changed()},()=>{});
   db.collection('adj').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(typeof v.tid==='string'&&typeof v.ym==='string')m[d.id]={tid:v.tid,ym:v.ym,amt:num(v.amt),memo:typeof v.memo==='string'?v.memo:''}});adjs=m;changed()},()=>{});
   db.collection('claims').onSnapshot(snap=>{const c={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(typeof v.tid==='string')c[d.id]={tid:v.tid,at:num(v.at)}});claims=c;changed()},()=>{});
   if(uid)db.collection('pay').onSnapshot(snap=>{const p={};let ar={},ap={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(d.id==='_rates'){ar=(v.rates&&typeof v.rates==='object')?v.rates:{};ap=(v.pkgRate&&typeof v.pkgRate==='object')?v.pkgRate:{};return}p[d.id]={tid:typeof v.tid==='string'?v.tid:'',sales:(v.sales&&typeof v.sales==='object')?v.sales:{},goals:(v.goals&&typeof v.goals==='object')?v.goals:{},officialRate:v.officialRate,myRate:v.myRate}});pays=p;adminRates=ar;adminPkg=ap;changed()},()=>{});
