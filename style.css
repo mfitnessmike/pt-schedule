@@ -323,3 +323,36 @@ details#mfdet>summary{display:none}
   /* 아래 탭바 */
   .tab{min-height:56px;font-size:14px}
 }
+
+/* 패키지 배정 현황 */
+.pkp{--pk-on:light-dark(#257de0,#338ced);--pk-off:light-dark(#f47230,#e76624)}
+.pktabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.pktabs::-webkit-scrollbar{display:none}
+.pkt{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+.pkt b{margin-left:4px;font-variant-numeric:tabular-nums}
+.pkt.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pkchart{display:grid;gap:4px}
+.pkrow{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;align-items:center;gap:10px;min-height:36px;border:0;background:none;padding:2px 4px;border-radius:8px;cursor:pointer;font:inherit;color:var(--ink);text-align:left}
+.pkrow:hover{background:var(--soft)}
+.pkname{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pktrack{display:flex;gap:2px;height:16px;align-items:stretch}
+.pkseg{display:block;min-width:4px}
+.pkseg.on{background:var(--pk-on)}.pkseg.off{background:var(--pk-off)}
+.pkseg:last-child{border-radius:0 4px 4px 0}
+.pkval{font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}.pkval small{color:var(--mut);margin-left:4px}
+.pkdot{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}.pkdot.on{background:var(--pk-on)}.pkdot.off{background:var(--pk-off)}
+.pktip{position:fixed;z-index:80;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 10px;border-radius:8px;font-size:13px;white-space:nowrap}
+.pktip[hidden]{display:none}
+@media(max-width:600px){.pkrow{grid-template-columns:4.2em minmax(0,1fr) auto;gap:6px}.pkval small{display:none}}
+
+/* 패키지 목록: 폰에서는 한 줄씩 */
+@media(max-width:600px){
+  .pkl.stack thead{display:none}
+  .pkl.stack tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:10px 0}
+  .pkl.stack tbody td{display:inline;padding:0!important;border:0}
+  .pkl.stack tbody td::before{display:none}
+  .pkl.stack tbody td:first-child{color:var(--mut);font-size:13px}
+  .pkl.stack tbody td:empty{display:none}
+  .pkl.stack tbody td:last-child{flex-basis:100%;font-size:12px}
+  .pkl.stack tfoot tr{display:flex;gap:10px;flex-wrap:wrap}.pkl.stack tfoot td{padding:6px 0!important;display:inline}.pkl.stack tfoot td::before{display:none}
+}
