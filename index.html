@@ -6,15 +6,15 @@
 <title>PT 일일 스케줄</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261207k">
+<link rel="stylesheet" href="style.css?v=20261207t">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>(function(){function show(t){var n=document.getElementById('note');if(n&&/불러오는 중/.test(n.textContent)){n.textContent=t;n.style.color='#c2410c'}}
 window.addEventListener('error',function(e){if(!e.message)return;show('오류가 났어요: '+e.message+' ('+String(e.filename||'').split('/').pop().split('?')[0]+' '+e.lineno+'줄) · 이 문구를 캡처해서 보내 주세요')});
 window.addEventListener('unhandledrejection',function(e){var r=e.reason;show('오류가 났어요: '+(r&&r.message||r)+' · 이 문구를 캡처해서 보내 주세요')});
 setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바일은 새로고침)를 눌러 보고, 그래도 같으면 이 화면을 캡처해서 보내 주세요.')},20000)})()</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="config.js?v=20261207k"></script>
-<script src="supabase-shim.js?v=20261207k"></script>
+<script src="config.js?v=20261207t"></script>
+<script src="supabase-shim.js?v=20261207t"></script>
 </head>
 <body>
 <section class="band"><div class="wrap">
@@ -115,12 +115,12 @@ setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바�
   <p class="qlbl" id="dqlbl" hidden>회원을 누르면 바로 저장돼요</p><div class="qchips" id="dchips"></div>
   <input type="text" id="dname" maxlength="20" placeholder="회원 이름" autocomplete="off" list="mlist">
   <p id="dhint" class="muted"></p>
-  <div class="dreg" id="dreg" hidden><p class="muted" style="margin:0 0 6px">처음 보는 회원이에요. 회원권을 같이 등록하면 횟수 차감과 정산이 자동으로 돼요. (나중에 "내 회원"에서 해도 돼요)</p><div class="row2"><input type="number" id="dtotal" min="0" step="any" placeholder="결제 금액(원)" inputmode="numeric" aria-label="결제 금액"><input type="number" id="dcount" min="1" placeholder="횟수" inputmode="numeric" aria-label="횟수"></div>
+  <div class="dreg" id="dreg" hidden><p id="dregmsg" style="margin:0 0 6px;font-size:14px"><b>회원권이 등록되지 않은 회원이에요.</b><br><span class="muted">PT 수업은 회원권을 같이 입력해야 저장돼요. 결제 금액과 횟수를 넣어 주세요. (OT·체험·서비스는 회원권 없이 저장돼요)</span></p><div class="row2"><input type="number" id="dtotal" min="0" step="any" placeholder="결제 금액(원)" inputmode="numeric" aria-label="결제 금액"><input type="number" id="dcount" min="1" placeholder="횟수" inputmode="numeric" aria-label="횟수"></div>
   <label class="chk" style="margin:8px 0 0"><input type="checkbox" id="dpkg"> 패키지 수업 (결제 금액 없이 횟수만)</label><input type="hidden" id="dfee"></div>
   <label class="chk" id="drepw"><input type="checkbox" id="drep"> 매주 이 요일·시간에 반복</label>
   <div class="dl" id="dbtns"></div>
 </form></dialog>
 
-<script src="app.js?v=20261207k"></script>
+<script src="app.js?v=20261207t"></script>
 </body>
 </html>
