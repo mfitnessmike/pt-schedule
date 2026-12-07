@@ -58,7 +58,14 @@ function compute(){
   const end=addDays(today,120);
   const groups={};
   Object.values(members).sort((a,b)=>a.start.localeCompare(b.start)||(a.created||0)-(b.created||0)).forEach(m=>{(groups[m.tid+'|'+m.name]=groups[m.tid+'|'+m.name]||[]).push(m)});
-  const stat={};Object.values(members).forEach(m=>stat[m.id]={used:Math.min(capOf(m),num(m.prior)+(m.base?num(m.base.used):0)),booked:0,svc:0});const svcKey={};
+  // 페이롤 기준값: 같은 회원(같은 트레이너·이름)의 회원권 전체에 걸쳐, 결제가 먼저인 회원권부터 다 쓴 걸로 맞춰요.
+  //   11/30 기준 남은 횟수 합계는 페이롤과 같고, 남은 횟수는 가장 최근 결제한 회원권에 남아요.
+  const effB={};Object.values(groups).forEach(g=>{const bs=g.filter(m=>m.base);if(!bs.length)return;const at=bs.reduce((a,m)=>m.base.at>a?m.base.at:a,'');
+    let rem=bs.reduce((a,m)=>a+Math.max(0,capOf(m)-num(m.base.used)),0);const B=g.filter(m=>m.start<=at),cu=B.find(m=>m.cur);
+    if(cu){   // 원장·트레이너가 "진행 중"으로 지정한 회원권: 남은 횟수는 여기에, 그 전 회원권은 끝난 것, 그 뒤 회원권은 아직 시작 안 한 것
+      const ci=B.indexOf(cu);[cu,...B.slice(0,ci).reverse()].forEach(m=>{const c=capOf(m),r=Math.min(c,rem);rem-=r;effB[m.id]={at,used:c-r}});B.slice(ci+1).forEach(m=>effB[m.id]={at,used:0})}
+    else for(let i=B.length-1;i>=0;i--){const m=B[i],c=capOf(m),r=Math.min(c,rem);rem-=r;effB[m.id]={at,used:c-r}}});
+  const stat={};Object.values(members).forEach(m=>stat[m.id]={used:Math.min(capOf(m),Math.max(0,num(m.prior)+(effB[m.id]?effB[m.id].used:0))),booked:0,svc:0});const svcKey={};
   const sessions={},unreg={},byKey={};
   cfg.trainers.forEach(t=>{
     const list=sessions[t.id]=[];
@@ -69,8 +76,8 @@ function compute(){
       if(c.type)return;
       const add=(nm,min,ns,suf)=>{const name=nm.trim(),done=k<today||(k===today&&hr<=nowH)||ns==='c';
       const g=groups[t.id+'|'+name]||[];
-      const bk=g.find(m=>m.base&&m.start<=k&&k<=m.base.at);   // 기준일 이전 수업은 페이롤 누적에 이미 들어 있어요
-      const pk=bk||g.find(m=>m.start<=k&&stat[m.id].used+stat[m.id].booked<capOf(m));
+      const eb=g.find(m=>effB[m.id]),cu=g.find(m=>m.cur),bk=eb&&k<=effB[eb.id].at?(cu&&effB[cu.id]&&cu.start<=k?cu:(g.filter(m=>effB[m.id]&&m.start<=k).pop()||eb)):null;   // 기준일 이전 수업은 페이롤 누적에 이미 들어 있어요
+      const fr=m=>m.start<=k&&stat[m.id].used+stat[m.id].booked<capOf(m),pk=bk||(cu&&fr(cu)?cu:g.find(fr));   // 진행 중 지정 회원권 먼저, 그다음 결제가 빠른 회원권부터
       let left=null;
       if(bk){left=capOf(bk)-stat[bk.id].used}
       else if(pk){left=capOf(pk)-(stat[pk.id].used+stat[pk.id].booked);done?stat[pk.id].used++:stat[pk.id].booked++}
@@ -79,7 +86,7 @@ function compute(){
       add(c.name,c.min,c.ns,'');if(c.extra)add(c.extra.name,c.extra.min,'','|2');
     });
   });
-  return calc={stat,sessions,unreg:Object.values(unreg),groups,byKey,svcKey};
+  return calc={stat,sessions,unreg:Object.values(unreg),groups,byKey,svcKey,effB};
 }
 function nsHtml(tid,date,hr,c){if(!c||!c.ns)return '';const se2=compute().byKey[tid+'|'+date+'|'+hr+'|2'];
   return (c.extra?`<span class="ns2"><span class="nsdiv">/</span> ${c.extra.min?`<span class="mm">:${pad(c.extra.min)}</span>`:''}${esc(c.extra.name)}${se2&&se2.pkg?cnSup(se2.pkg):''}${ordTag(tid,date,hr,'|2')}</span>`:'')}
@@ -91,6 +98,8 @@ function svcTag(tid,date,hr){const v=compute().svcKey[tid+'|'+date+'|'+hr];retur
 function ordTag(tid,date,hr,suf){const s=compute().byKey[tid+'|'+date+'|'+hr+(suf||'')];if(!s||!s.pkg||!s.tot)return '';return `<span class="lf" title="${s.ord}회차 / 총 ${s.tot}회 · 이 수업 뒤 남은 ${s.tot-s.ord}회">${s.ord}/${s.tot}</span>`}
 function nearInfo(tid,date,hr){const s=compute().byKey[tid+'|'+date+'|'+hr];if(!s||!s.pkg||s.left==null||s.left>3)return null;
   return s.left===1?{cls:'last',tip:'마지막 수업 · 재등록 상담'}:{cls:'near',tip:`잔여 ${s.left}회째 · 재등록 임박`,left:s.left}}
+function curOf(m){const c=compute(),g=c.groups[m.tid+'|'+m.name]||[];if(g.length<2)return null;const set=g.find(x=>x.cur);if(set)return {id:set.id,set:true};
+  const t=key(new Date()),a=g.find(x=>x.start<=t&&capOf(x)-c.stat[x.id].used>0);return a?{id:a.id,set:false}:null}
 function remainOf(m){const s=compute().stat[m.id]||{used:0,booked:0};return {...s,remain:capOf(m)-s.used}}
 function latestFor(tid,name){const g=compute().groups[tid+'|'+name]||[];return g[g.length-1]}
 
@@ -130,7 +139,7 @@ function saveAdminRate(tid,val){const v=val===''?null:Math.min(100,Math.max(0,nu
   const l=linkOf(tid);if(l){const d={...l[1]};if(v==null)delete d.officialRate;else d.officialRate=v;pays[l[0]]=d;writeDoc('pay/'+l[0],d)}changed()}
 function saveMyRate(val){if(!uid||!pays[uid])return;const v=val===''?null:Math.min(100,Math.max(0,num(val)));const d={...pays[uid]};if(v==null)delete d.myRate;else d.myRate=v;pays[uid]=d;writeDoc('pay/'+uid,d);changed()}
 function salesLines(tid,ym){const out=[];
-  Object.values(members).forEach(m=>{if(m.tid!==tid)return;const pym=m.start.slice(0,7),base=m.salesAmt!=null?num(m.salesAmt):m.total;
+  Object.values(members).forEach(m=>{if(m.tid!==tid||m.legacy)return;const pym=m.start.slice(0,7),base=m.salesAmt!=null?num(m.salesAmt):m.total;
     if(!m.noSales){const rf=m.refund,rym=rf&&rf.date.slice(0,7);
       if(pym===ym){out.push({date:m.start,name:m.name,label:(m.from?`인계받음 (${tName(m.from.tid)}) · `:'')+m.count+'회 결제'+(m.kind==='fixed'?' · 패키지':'')+(m.salesAmt!=null?' · 원장 수정':'')+(vatOn()?` (결제 ${won(base)})`:''),amt:netOf(base),m,pay:1});if(rf&&rym===ym)out.push({date:rf.date,name:m.name,label:'같은 달 환불'+(vatOn()?` (${won(rf.amt)})`:''),amt:-netOf(rf.amt),m,neg:1})}
       else if(rf&&rym===ym&&rf.pen>0){out.push({date:rf.date,name:m.name,label:'위약금',amt:netOf(rf.pen),m});out.push({date:rf.date,name:m.name,label:'지난달 결제분 환불 차감',amt:-netOf(rf.amt),m,neg:1})}
@@ -138,7 +147,7 @@ function salesLines(tid,ym){const out=[];
   Object.values(adjs).filter(a=>a.tid===tid&&a.ym===ym&&a.amt).forEach(a=>out.push({date:ym+'-'+'99',name:'원장님 추가 매출',label:a.memo||'',amt:a.amt,adj:1}));
   return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}
 function centerSales(ym){const r={pt:0,pkOn:0,pkOff:0,etc:0,ref:0,adj:0,pkOffList:[],pk:{n:0,cnt:0,amt:0,on:0,off:0,by:{}}};
-  Object.values(members).forEach(m=>{const pym=m.start.slice(0,7),base=m.salesAmt!=null?num(m.salesAmt):m.total,rf=m.refund,rym=rf&&rf.date.slice(0,7),fx=m.kind==='fixed';
+  Object.values(members).forEach(m=>{if(m.legacy)return;const pym=m.start.slice(0,7),base=m.salesAmt!=null?num(m.salesAmt):m.total,rf=m.refund,rym=rf&&rf.date.slice(0,7),fx=m.kind==='fixed';
     if(fx&&!m.from&&pym===ym){const rr=m.xfer?receiverOf(m):null,onR=!!(rr&&!rr.noSales),on=(m.pkgSales&&!m.noSales)||onR,who=rr?rr.tid:m.tid;r.pk.n++;r.pk.cnt+=m.count;r.pk.amt+=base;on?r.pk.on++:r.pk.off++;r.pk.by[who]=(r.pk.by[who]||0)+1}
     if(m.noSales){if(m.from)return;   // 매출 없이 인계받은 건 원래 회원권에서 이미 셌어요
       if(pym===ym){const v=netOf(base);if(fx){r.pkOff+=v;if(!m.xfer)r.pkOffList.push(m)}else r.etc+=v;if(rf&&rym===ym)r.ref-=netOf(rf.amt)}
@@ -152,17 +161,17 @@ function centerSales(ym){const r={pt:0,pkOn:0,pkOff:0,etc:0,ref:0,adj:0,pkOffLis
   Object.values(adjs).filter(a=>a.ym===ym).forEach(a=>r.adj+=num(a.amt));
   r.pkOffList.sort((a,b)=>a.start.localeCompare(b.start));r.total=r.pt+r.pkOn+r.pkOff+r.etc+r.ref+r.adj;return r}
 function payLedger(ym){const out=[],g=v=>Math.round(vatOn()?v:v);
-  Object.values(members).forEach(m=>{if(m.from&&m.noSales)return;const base=m.salesAmt!=null?num(m.salesAmt):m.total,rf=m.refund,mo=movedOutCenter(m,ym);if(mo>0)out.push({d:m.xfer.at,name:m.name,cnt:m.count,amt:-Math.round(mo),t:m.tid,note:`${tName(m.xfer.to)}님에게 매출 인계`});
+  Object.values(members).forEach(m=>{if(m.legacy||(m.from&&m.noSales))return;const base=m.salesAmt!=null?num(m.salesAmt):m.total,rf=m.refund,mo=movedOutCenter(m,ym);if(mo>0)out.push({d:m.xfer.at,name:m.name,cnt:m.count,amt:-Math.round(mo),t:m.tid,note:`${tName(m.xfer.to)}님에게 매출 인계`});
     if(m.start.slice(0,7)===ym)out.push({d:m.start,name:m.name,cnt:m.count,amt:Math.round(base),t:m.tid,note:[m.from?'인계받음':'',m.xfer?`→ ${tName(m.xfer.to)} 인계${num(m.xfer.sales)>0?'(매출 포함)':'(매출 없이)'}`:'',m.kind==='fixed'?(m.pkgSales?'패키지(적용)':'패키지(미적용)'):'',m.noSales&&m.kind!=='fixed'?'매출 제외':'',m.salesAmt!=null?'인정액 수정':''].filter(Boolean).join(' ')});
     if(rf&&rf.date.slice(0,7)===ym&&(m.start.slice(0,7)===ym||rf.pen>0)){out.push({d:rf.date,name:m.name,cnt:m.count,amt:-Math.round(num(rf.amt)),t:m.tid,note:'환불'});if(rf.pen>0&&m.start.slice(0,7)!==ym)out.push({d:rf.date,name:m.name,cnt:m.count,amt:Math.round(num(rf.pen)),t:m.tid,note:'위약금'})}});
   Object.values(adjs).filter(a=>a.ym===ym&&a.amt).forEach(a=>out.push({d:ym+'-99',name:'원장 추가 매출',cnt:0,amt:Math.round(vatOn()?a.amt*1.1:a.amt),t:a.tid,note:a.memo||''}));
   return out.sort((a,b)=>a.d.localeCompare(b.d)||a.name.localeCompare(b.name))}
-function movedOut(o,ym){if(!o||!o.xfer||o.noSales||o.salesAmt!=null)return 0;if(String(o.xfer.at||'').slice(0,7)!==ym)return 0;
+function movedOut(o,ym){if(!o||o.legacy||!o.xfer||o.noSales||o.salesAmt!=null)return 0;if(String(o.xfer.at||'').slice(0,7)!==ym)return 0;
   const r=receiverOf(o);if(r)return r.noSales?0:(r.salesAmt!=null?num(r.salesAmt):r.total);return num(o.xfer.sales)}
-function movedOutCenter(o,ym){if(!o||!o.xfer||o.salesAmt!=null)return 0;if(String(o.xfer.at||'').slice(0,7)!==ym)return 0;const r=receiverOf(o);if(r)return r.noSales?0:(r.salesAmt!=null?num(r.salesAmt):r.total);return o.noSales?0:num(o.xfer.sales)}
+function movedOutCenter(o,ym){if(!o||o.legacy||!o.xfer||o.salesAmt!=null)return 0;if(String(o.xfer.at||'').slice(0,7)!==ym)return 0;const r=receiverOf(o);if(r)return r.noSales?0:(r.salesAmt!=null?num(r.salesAmt):r.total);return o.noSales?0:num(o.xfer.sales)}
 function receiverOf(o){if(!o||!o.xfer)return null;const c=Object.values(members).filter(r=>r.from&&r.from.tid===o.tid&&r.tid===o.xfer.to&&r.name===o.name);return c.find(r=>r.start===o.xfer.at)||c[0]||null}
 function originOf(r){if(!r||!r.from)return null;const c=Object.values(members).filter(o=>o.xfer&&o.tid===r.from.tid&&o.xfer.to===r.tid&&o.name===r.name);return c.find(o=>o.xfer.at===r.start)||c[0]||null}
-function unsoldXfers(){return Object.values(members).filter(o=>o.xfer&&!o.noSales).map(o=>({o,r:receiverOf(o)})).filter(x=>x.r&&x.r.noSales).sort((a,b)=>String(a.o.xfer.at).localeCompare(String(b.o.xfer.at)))}
+function unsoldXfers(){return Object.values(members).filter(o=>o.xfer&&!o.noSales&&!o.legacy).map(o=>({o,r:receiverOf(o)})).filter(x=>x.r&&x.r.noSales).sort((a,b)=>String(a.o.xfer.at).localeCompare(String(b.o.xfer.at)))}
 function xferAmt(o,r){return Math.round(r.total>0?r.total:(o.count?o.total/o.count*r.count:0))}
 function moveSalesRetro(o,r,quiet){if(!o||!r||!canWrite)return 0;const amt=xferAmt(o,r);if(!(amt>0))return 0;
   const d=memData(o);if(d.salesAmt===0)delete d.salesAmt;d.xfer={...d.xfer,sales:amt};
@@ -219,7 +228,7 @@ function runRecon(text){const {rows,cols}=parseErp(text),ym=payYm,mo=Number(ym.s
   ${cols?`<p class="muted" style="font-size:12px;margin:0 0 6px">읽은 칸: 회원 "${esc(cols.name)}" · 금액 "${esc(cols.pay)}"${cols.ref?` · 환불 "${esc(cols.ref)}"`:''}</p>`:''}
   ${diff.length?`<div class="scroll"><table class="ledger stack"><thead><tr><th>회원</th><th class="n">전산</th><th class="n">사이트</th><th class="n">차이</th><th>사이트에 잡힌 내역</th><th>확인할 점</th></tr></thead><tbody>${diff.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td class="n">${won(x.ea)}</td><td class="n">${won(x.sa)}</td><td class="n" style="color:#d63b2f;font-weight:700">${x.d>0?'+':''}${won(x.d)}</td><td style="font-size:13px">${x.lines.map(l=>`${esc(tName(l.t))} ${l.cnt?l.cnt+'회 ':''}${won(l.amt)}${l.note?' · '+esc(l.note):''}`).join('<br>')||'<span class="muted">없음</span>'}</td><td style="font-size:13px">${x.why.map(esc).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`:'<p style="font-weight:700;color:var(--ok)">✓ 모든 회원 금액이 전산과 일치해요.</p>'}`}
 let pkgTab='';
-function pkgItems(ym){const out=[];Object.values(members).forEach(m=>{if(m.kind!=='fixed'||m.from||m.start.slice(0,7)!==ym)return;const rr=m.xfer?receiverOf(m):null,onR=!!(rr&&!rr.noSales);
+function pkgItems(ym){const out=[];Object.values(members).forEach(m=>{if(m.kind!=='fixed'||m.from||m.legacy||m.start.slice(0,7)!==ym)return;const rr=m.xfer?receiverOf(m):null,onR=!!(rr&&!rr.noSales);
   out.push({m,rr,on:(m.pkgSales&&!m.noSales)||onR,who:rr?rr.tid:m.tid,amt:m.salesAmt!=null?num(m.salesAmt):m.total})});return out.sort((a,b)=>a.m.start.localeCompare(b.m.start)||a.m.name.localeCompare(b.m.name))}
 function pkgPanel(){const it=pkgItems(payYm),mo=Number(payYm.slice(5));if(!it.length)return `<div class="card pkp" style="max-width:none;margin:0 0 18px"><b>${mo}월 패키지 배정 현황</b><p class="muted" style="margin:0">이번 달 등록된 패키지가 없어요.</p></div>`;
   const by={};it.forEach(x=>{const b=by[x.who]=by[x.who]||{on:0,off:0,amt:0};x.on?b.on++:b.off++;b.amt+=x.amt});
@@ -385,9 +394,9 @@ function statusOf(m){if(m.refund)return ['end','환불'];if(m.xfer&&remainOf(m).
 let remEdit=false;
 function saveRemains(){const ins=[...$('mtbl').querySelectorAll('[data-rem]')],ch=[];
   ins.forEach(i=>{const m=members[i.dataset.rem];if(!m||i.value==='')return;const R=Math.max(0,Math.round(num(i.value))),r=remainOf(m);if(R===r.remain)return;
-    const cap=capOf(m),site=r.used-Math.min(cap,num(m.prior)+(m.base?num(m.base.used):0)),np=Math.max(0,Math.min(cap,cap-R-site));ch.push({m,np,R,ok:cap-np-site===R})});
+    const eu=(compute().effB[m.id]||{used:0}).used,cap=capOf(m),site=r.used-Math.min(cap,Math.max(0,num(m.prior)+eu)),np=Math.max(0,Math.min(cap,cap-R-site));ch.push({m,np,R,ok:cap-np-site===R})});
   if(!ch.length){remEdit=false;render();toast('바뀐 잔여 횟수가 없어요');return}
-  beginAction(`잔여 횟수 맞추기 ${ch.length}명`,ch[0].m.tid);ch.forEach(({m,np})=>{const d=memData(m);const b=m.base?num(m.base.used):0,pr=Math.max(0,np-b);if(pr>0)d.prior=pr;else delete d.prior;if(np<b&&d.base)d.base={...d.base,used:np};putMember(m.id,d)});
+  beginAction(`잔여 횟수 맞추기 ${ch.length}명`,ch[0].m.tid);const eff=compute().effB;ch.forEach(({m,np})=>{const d=memData(m);const b=(eff[m.id]||{used:0}).used,pr=np-b;if(pr)d.prior=pr;else delete d.prior;putMember(m.id,d)});
   remEdit=false;changed();const bad=ch.filter(x=>!x.ok);toast(`${ch.length}명 잔여 횟수를 맞췄어요`+(bad.length?` (${bad.map(x=>x.m.name).join(', ')}: 사이트에 기록된 수업보다 많이 남길 수 없어 최대치로 맞췄어요)`:''),undoLast)}
 function renderMembers(){
   const tOpts=cfg.trainers.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
@@ -418,7 +427,7 @@ function renderMembers(){
     list.map(m=>{const r=remainOf(m),[cls,lab]=statusOf(m),ms=monStat(m),mk=m.tid+'|'+m.name,op=openMem===mk;
       const rs=latest.has(m.id)?riskOf(m):[];
       const det=op?`<tr class="mdet"><td colspan="14">${rs.length?`<div class="mnote" style="border-color:#e0a03a">⚠ ${esc(rs.join(' · '))}</div>`:''}${noteOf(m.tid,m.name)?`<div class="mnote">${esc(noteOf(m.tid,m.name))}</div>`:''}<b>${esc(m.name)}</b> · ${monN}월 진행 ${ms.done.length}회, 예정 ${ms.plan.length}회 <button class="b sm" data-mcopy="${esc(mk)}">세션지 대조용 복사</button><br>${[...ms.done,...ms.plan].map(x=>`<span class="dchip${x.done?'':' plan'}">${x.date.slice(5).replace('-','/')}(${WD[fromKey(x.date).getDay()]}) ${x.hr}:${pad(x.min||0)}${x.done?' ✓':''}</span>`).join('')||'<span class="muted">이번 달 수업이 없어요.</span>'}</td></tr>`:'';
-      return `<tr class="${cls==='end'||m.churn?'dim':''}${inCart(m)?' cartrow':''}" data-mk="${esc(mk)}" aria-expanded="${op}"><td><b>${esc(m.name)}</b>${cnSup(m)}${rs.length?` <span class="risk" title="${esc(rs.join(' · '))}">⚠</span>`:''}${rs.length&&op?'':''}</td><td class="n mon"><span class="mw"><b>${ms.done.length}회</b>${ms.plan.length?`<small>+예정 ${ms.plan.length}</small>`:''}</span></td><td>${esc(tName(m.tid))}</td><td>${esc(m.start)}</td><td class="n">${m.kind==='fixed'&&!m.total?'<span class="muted">패키지</span>':manwon(m.total)}</td><td class="n">${m.count}회${m.svc?`<br><small class="muted" title="서비스 수업은 금액 0원 · 정산에 들어가지 않아요">+서비스 ${m.svc}${(compute().stat[m.id]||{}).svc?` · ${compute().stat[m.id].svc} 사용${compute().stat[m.id].svc>m.svc?` <b style="color:#d63b2f">(${compute().stat[m.id].svc-m.svc} 초과)</b>`:''}`:''}</small>`:''}</td><td class="n">${m.kind==='fixed'?'-':won(unitOf(m))}</td><td class="n">${r.used}${m.base?`<br><small class="muted" title="페이롤 기준 누적">${Number(m.base.at.slice(5,7))}/${Number(m.base.at.slice(8))}까지 ${m.base.used}</small>`:''}${m.prior?`<br><small class="muted" title="사이트 사용 전에 진행한 횟수">이전 ${m.prior}</small>`:''}</td><td class="n">${r.booked}</td><td class="n">${remEdit&&canWrite&&!m.refund&&!m.xfer?`<input type="number" min="0" max="${capOf(m)}" step="1" inputmode="numeric" data-rem="${esc(m.id)}" value="${r.remain}" aria-label="${esc(m.name)} 실제 잔여 횟수" style="width:5em;min-height:38px;text-align:right">`:`<b>${r.remain}</b>`}</td><td><span class="tag ${cls}">${lab}</span>${m.kind==='fixed'?` <span class="tag pk">패키지</span>${canWrite?` <button class="b sm${m.pkgSales?' incart':''}" data-pks="${esc(m.id)}" title="누르면 이 패키지 결제 금액을 내 매출에 넣거나 빼요">${m.pkgSales?'✓ 매출 적용':'매출 미적용'}</button>`:(m.pkgSales?' <span class="tag go">매출 적용</span>':'')}`:''}</td><td class="pcell">${m.churn?`<span class="tag end">재등록 불가 · ${esc(m.churn.reason)}</span>${canWrite?`<button class="b sm" data-cun="${esc(m.id)}" title="재등록 불가 표시를 지워요">취소</button>`:''}`:canWrite?(inCart(m)?`<button class="b sm incart" data-poff="${esc(m.id)}" title="누르면 목록에서 빠져요">✓ 담김</button>`:`<button class="b sm" data-pon="${esc(m.id)}">+ 세일즈 대상</button>`)+(latest.has(m.id)?`<button class="b sm nore" data-cno="${esc(m.id)}">재등록 불가</button>`:''):(inCart(m)?'담김':'<span class="muted">-</span>')}</td><td class="ncell">${(()=>{const nt=noteOf(m.tid,m.name),ln=nt?nt.split('\n').filter(x=>x.trim()).length:0;
+      return `<tr class="${cls==='end'||m.churn?'dim':''}${inCart(m)?' cartrow':''}" data-mk="${esc(mk)}" aria-expanded="${op}"><td><b>${esc(m.name)}</b>${cnSup(m)}${rs.length?` <span class="risk" title="${esc(rs.join(' · '))}">⚠</span>`:''}${rs.length&&op?'':''}</td><td class="n mon"><span class="mw"><b>${ms.done.length}회</b>${ms.plan.length?`<small>+예정 ${ms.plan.length}</small>`:''}</span></td><td>${esc(tName(m.tid))}</td><td>${esc(m.start)}</td><td class="n">${m.kind==='fixed'&&!m.total?'<span class="muted">패키지</span>':manwon(m.total)}</td><td class="n">${m.count}회${m.svc?`<br><small class="muted" title="서비스 수업은 금액 0원 · 정산에 들어가지 않아요">+서비스 ${m.svc}${(compute().stat[m.id]||{}).svc?` · ${compute().stat[m.id].svc} 사용${compute().stat[m.id].svc>m.svc?` <b style="color:#d63b2f">(${compute().stat[m.id].svc-m.svc} 초과)</b>`:''}`:''}</small>`:''}</td><td class="n">${m.kind==='fixed'?'-':won(unitOf(m))}</td><td class="n">${r.used}${(()=>{const e=compute().effB[m.id];return e?`<br><small class="muted" title="페이롤 기준 누적 (같은 회원은 먼저 결제한 회원권부터 차감)">${Number(e.at.slice(5,7))}/${Number(e.at.slice(8))}까지 ${e.used}</small>`:''})()}${m.prior?`<br><small class="muted" title="사이트 사용 전 진행 횟수 · 잔여 맞추기 보정">${m.prior>0?'이전 '+m.prior:'보정 '+m.prior}</small>`:''}</td><td class="n">${r.booked}</td><td class="n">${remEdit&&canWrite&&!m.refund&&!m.xfer?`<input type="number" min="0" max="${capOf(m)}" step="1" inputmode="numeric" data-rem="${esc(m.id)}" value="${r.remain}" aria-label="${esc(m.name)} 실제 잔여 횟수" style="width:5em;min-height:38px;text-align:right">`:`<b>${r.remain}</b>`}</td><td><span class="tag ${cls}">${lab}</span>${(()=>{const cu=curOf(m);if(!cu)return '';if(cu.id===m.id)return ` <span class="tag go" title="같은 회원의 회원권 중 지금 수업이 차감되는 회원권">▶ 차감 중${cu.set?' (지정)':''}</span>${cu.set&&canWrite?` <button class="b sm" data-curx="${esc(m.id)}" title="지정을 풀면 결제가 빠른 회원권부터 차감돼요">지정 해제</button>`:''}`;return canWrite&&!m.refund&&!m.xfer?` <button class="b sm" data-cur="${esc(m.id)}" title="같은 회원의 수업을 이 회원권에서 먼저 차감해요">이걸로 차감</button>`:''})()}${m.legacy?' <span class="tag end" title="12월 이전 계약 · 매출에 안 들어가요">기존 회원</span>':''}${m.kind==='fixed'?` <span class="tag pk">패키지</span>${canWrite?` <button class="b sm${m.pkgSales?' incart':''}" data-pks="${esc(m.id)}" title="누르면 이 패키지 결제 금액을 내 매출에 넣거나 빼요">${m.pkgSales?'✓ 매출 적용':'매출 미적용'}</button>`:(m.pkgSales?' <span class="tag go">매출 적용</span>':'')}`:''}</td><td class="pcell">${m.churn?`<span class="tag end">재등록 불가 · ${esc(m.churn.reason)}</span>${canWrite?`<button class="b sm" data-cun="${esc(m.id)}" title="재등록 불가 표시를 지워요">취소</button>`:''}`:canWrite?(inCart(m)?`<button class="b sm incart" data-poff="${esc(m.id)}" title="누르면 목록에서 빠져요">✓ 담김</button>`:`<button class="b sm" data-pon="${esc(m.id)}">+ 세일즈 대상</button>`)+(latest.has(m.id)?`<button class="b sm nore" data-cno="${esc(m.id)}">재등록 불가</button>`:''):(inCart(m)?'담김':'<span class="muted">-</span>')}</td><td class="ncell">${(()=>{const nt=noteOf(m.tid,m.name),ln=nt?nt.split('\n').filter(x=>x.trim()).length:0;
         return `<div class="nwrap">${canWrite?`<button class="b sm nbtn${nt?' has':''}" data-note="${esc(mk)}" aria-label="${esc(m.name)} 비고 ${nt?'보기·수정':'쓰기'}" title="${nt?'눌러서 비고 보기':'비고 쓰기'}">✎${nt?`<i class="nb">${ln>1?ln:'✓'}</i>`:''}</button>`:(nt?'<span class="nb2">✓</span>':'')}</div>`})()}</td><td>${canWrite?`<button class="b sm pri" data-mre="${esc(m.id)}">재등록</button> ${m.refund?`<button class="b sm" data-runref="${esc(m.id)}">환불 취소</button>`:r.remain>0?`<button class="b sm" data-mxfer="${esc(m.id)}">인계</button> <button class="b sm" data-mref="${esc(m.id)}">환불</button>`:''} <button class="b sm" data-med="${esc(m.id)}">수정</button> <button class="b sm dan" data-mdel="${esc(m.id)}">삭제</button>`:''}</td></tr>`+det}).join('')+'</tbody>';
   const un=compute().unreg.filter(u=>!f||u.tid===f);
   $('unreg').innerHTML=un.length?`<h3>회원권과 연결되지 않은 수업</h3><p class="muted" style="margin:0 0 8px">스케줄에는 있지만 정산에 금액이 잡히지 않는 수업이에요. 이름이 회원권과 똑같은지 확인하거나 회원권을 등록해 주세요.</p><table class="ledger stack"><thead><tr><th>이름</th><th>트레이너</th><th class="n">지난 수업</th><th>이유</th></tr></thead><tbody>`+un.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(tName(u.tid))}</td><td class="n">${u.n}회</td><td><span class="tag warn">${esc(u.reason)}</span></td></tr>`).join('')+'</tbody></table>':'';
@@ -470,7 +479,7 @@ function renderPay(){
   </div>${simCard(t.id,p)}<h3>이번 달 매출 내역</h3>${salesList(t.id)}<h3>회원별 수업 내역</h3>${payDetail(p)}`;
   simRun();
 }
-function salesList(tid,edit){const ed=edit&&isAdmin&&canWrite,ls=salesLines(tid,payYm),xs=Object.values(members).filter(m=>m.tid===tid&&m.start.slice(0,7)===payYm&&m.noSales);
+function salesList(tid,edit){const ed=edit&&isAdmin&&canWrite,ls=salesLines(tid,payYm),xs=Object.values(members).filter(m=>m.tid===tid&&m.start.slice(0,7)===payYm&&m.noSales&&!m.legacy);
   if(ls.length||xs.length)return `<table class="ledger stack"><thead><tr><th>날짜</th><th>회원</th><th>내용</th><th class="n">매출</th></tr></thead><tbody>${ls.map(x=>`<tr><td>${x.adj?'-':x.date.slice(5).replace('-','/')}</td><td>${esc(x.name)}</td><td>${esc(x.label)}</td><td class="n"${x.amt<0?' style="color:var(--dan,#c0392b)"':''}>${won(x.amt)}${ed&&x.pay&&x.m.kind==='fixed'?`<br><button class="b sm" type="button" data-pkoff="${esc(x.m.id)}" style="margin-top:4px">매출 빼기</button>`:''}${ed&&x.pay?`<br><label class="muted" style="font-size:12px">결제 인정액 <input type="number" min="0" step="10000" inputmode="numeric" data-samt="${esc(x.m.id)}" value="${esc(x.m.salesAmt!=null?x.m.salesAmt:x.m.total)}" style="width:8em;min-height:34px" aria-label="${esc(x.name)} 매출 수정"></label>`:''}</td></tr>`).join('')}${xs.map(m=>`<tr class="dim"><td>${m.start.slice(5).replace('-','/')}</td><td>${esc(m.name)}</td><td>${m.from?'인계받음 ('+esc(tName(m.from.tid))+')':m.kind==='fixed'?'패키지 · 매출 미적용':'매출 제외'} · ${m.count}회</td><td class="n">0원${ed&&m.kind!=='fixed'?`<br><button class="b sm pri" type="button" data-recog="${esc(m.id)}" style="margin-top:4px">${m.from?'매출 인계 받기':'매출 인정'} (${won(m.total)})</button>`:''}${ed&&m.kind==='fixed'?`<br><span class="grp" style="justify-content:flex-end;gap:4px;margin-top:4px">${m.total?'':`<input type="number" min="0" step="10000" inputmode="numeric" data-pkamt="${esc(m.id)}" placeholder="결제 금액" style="width:8em;min-height:34px" aria-label="${esc(m.name)} 패키지 결제 금액">`}<button class="b sm pri" type="button" data-pkon="${esc(m.id)}">매출 적용${m.total?' ('+won(m.total)+')':''}</button></span>`:''}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3">합계</td><td class="n">${won(ls.reduce((a,x)=>a+x.amt,0))}</td></tr></tfoot></table>`;
   const l=[];
   if(!l.length)return '<p class="muted">이 달 결제일로 등록된 회원권이 없어요. "내 회원"에서 등록하거나, 회원 줄의 "재등록"을 누르면 여기 자동으로 들어와요.</p>';
@@ -484,7 +493,7 @@ let sim={n:'',u:'',s:'',bk:true,sup:''};
 const openDet=new Set();document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.dt){if(d.open)openDet.add(d.dataset.dt);else openDet.delete(d.dataset.dt)}},true);
 function avgUnit(tid){const act=Object.values(members).filter(m=>m.tid===tid&&m.kind!=='fixed'&&m.count>0&&m.total>0);return act.length?Math.round(act.reduce((a,m)=>a+unitOf(m),0)/act.length):0}
 function soldSessions(tid,ym){let n=0,k=0;const lines=[];
-  Object.values(members).forEach(m=>{if(m.tid!==tid||m.noSales||!(m.count>0))return;
+  Object.values(members).forEach(m=>{if(m.tid!==tid||m.noSales||m.legacy||!(m.count>0))return;
     const u=m.total>0?m.total/m.count:0,base=m.salesAmt!=null?num(m.salesAmt):m.total,toN=a=>u?a/u:0,rf=m.refund,xf=m.xfer;let c=0;
     if(m.start.slice(0,7)===ym){c+=u?Math.min(m.count,toN(base)):0;if(rf&&rf.date.slice(0,7)===ym)c-=toN(num(rf.amt))}
     const mo=movedOut(m,ym);if(mo>0)c-=Math.min(num(xf.n)||m.count,toN(mo));
@@ -703,6 +712,7 @@ $('dpkg').addEventListener('change',()=>{$('dtotal').hidden=$('dpkg').checked;if
 function pkgAutoFill(){if($('mf-kind').value!=='fixed')return;const c=Math.round(num($('mf-count').value));if(c>0&&($('mf-total').value===''||$('mf-total').dataset.auto==='1')){$('mf-total').value=Math.round(c*pkgPrice());$('mf-total').dataset.auto='1'}}
 function syncKind(){const pk=$('mf-kind').value==='fixed';pkgAutoFill();$('mf-total').required=!pk;$('mf-nosw').hidden=pk;$('mf-pksw').hidden=!pk;$('mf-feew').hidden=true;$('mf-total').placeholder=pk?'매출 적용할 때만 입력':'예: 660000';$('mf-unit').textContent=pk?`패키지 결제 금액은 횟수 × ${won(pkgPrice())}(부가세 포함)으로 자동 입력돼요. 센터 총매출에는 항상 들어가고, "매출 적용"을 켜야 내 매출에도 들어가요.`:''}
 $('mf-kind').addEventListener('change',syncKind);
+$('mf-start').addEventListener('change',legacyAuto);
 $('mf-count').addEventListener('input',pkgAutoFill);$('mf-total').addEventListener('input',()=>{$('mf-total').dataset.auto='0'});
 $('dname').addEventListener('input',()=>{if(!editing)return;const v=$('dname').value.trim();
   if(!$('dtrw').hidden&&v){const ts=[...new Set(Object.values(members).filter(m=>m.name===v&&!m.xfer&&remainOf(m).remain>0).map(m=>m.tid))];if(ts.length===1)$('dtr').value=ts[0]}
@@ -923,6 +933,8 @@ $('sdlg').addEventListener('click',e=>{const b=e.target.closest('[data-cdel]');i
 document.addEventListener('keydown',e=>{if((e.key==='Delete'||e.key==='Backspace')&&selMode&&!document.querySelector('dialog[open]')){const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'))return;if(!$('seldel').disabled){e.preventDefault();$('seldel').onclick()}}});
 function renderMembersSafe(){if(view==='mine'&&mode==='members')render()}
 $('mf-del').onclick=()=>{if(!editMember||!canWrite)return;delMember(editMember)};
+const SVC_START='2026-12-01';
+function legacyAuto(){if(editMember)return;const v=$('mf-start').value;$('mf-legacy').checked=!!v&&v<SVC_START}
 function resetMember(){editMember=null;$('mf-total').dataset.auto='';if(isNarrow())$('mfdet').open=false;$('mform').reset();syncKind();$('mf-start').value=key(new Date());$('mf-tid').value=me||(cfg.trainers[0]||{}).id||'';$('mftitle').textContent='회원권 등록';$('mf-save').textContent='등록';$('mf-cancel').hidden=true;$('mf-del').hidden=true;$('mf-del').textContent='이 회원권 삭제';delSure=null;$('mf-unit').textContent=''}
 let delSure=null;
 const curYm=()=>key(new Date()).slice(0,7);
@@ -951,7 +963,7 @@ function openXfer(id){const m=members[id];if(!m||!canWrite)return;const r=remain
   const others=cfg.trainers.filter(t=>t.id!==m.tid);xmode={k:'xfer',id,n,unit};$('xbody').oninput=null;
   $('xtitle').textContent=`${m.name} 회원 인계`;$('xsub').textContent=`남은 ${n}회를 그대로 넘겨요${m.kind==='fixed'?' (패키지 수업)':` · 1회 단가 ${won(unit)} 유지`}`;
   $('xbody').innerHTML=`<label style="display:grid;gap:4px"><span class="muted">받을 트레이너</span><select id="xto">${others.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></label>`;
-  const canMove=!m.noSales,defAmt=Math.round(r.used===0?(m.salesAmt!=null?num(m.salesAmt):m.total):unit*n);
+  const canMove=!m.noSales&&!m.legacy,defAmt=Math.round(r.used===0?(m.salesAmt!=null?num(m.salesAmt):m.total):unit*n);
   if(canMove)$('xbody').insertAdjacentHTML('beforeend',`<label class="chk" style="margin:0"><input type="checkbox" id="xsales"> 매출도 함께 인계</label><label style="display:grid;gap:4px" id="xsalesw"><span class="muted">넘길 매출 (결제 금액 기준, 원)</span><input type="number" id="xsamt" min="0" step="10000" inputmode="numeric" value="${defAmt}"></label>`);
   const upd=()=>{const mv=canMove&&$('xsales').checked;if(canMove)$('xsalesw').hidden=!mv;const amt=mv?Math.max(0,Math.round(num($('xsamt').value))):0;
     $('xprev').textContent=`넘긴 뒤 내 쪽은 진행한 ${r.used}회까지만 남고, 받는 트레이너에게 ${n}회 회원권이 새로 생겨요. `+(mv&&amt?`매출 ${won(amt)}(부가세 빼면 ${won(netOf(amt))})이 내 매출에서 빠지고 받는 트레이너의 이번 달 매출로 들어가요.`:'매출은 그대로 내 쪽에 남아요.')+(r.booked?` 내 스케줄에 잡혀 있던 예약 ${r.booked}회는 지우거나 받는 트레이너가 새로 잡아 주세요.`:'')};
@@ -980,7 +992,7 @@ $('xform').addEventListener('submit',e=>{e.preventDefault();if(!xmode)return;con
     beginAction(`${m.name} ${n}회 → ${tName(to)} 인계`,m.tid);
     const mv=$('xsales')&&$('xsales').checked,amt=mv?Math.max(0,Math.round(num($('xsamt').value))):0,fx=m.kind==='fixed',moved=num(m.xfer&&m.xfer.sales)+amt;
     const d=memData(m);d.xfer={n:num(m.xfer&&m.xfer.n)+n,to,at:today,...(moved>0?{sales:moved}:{})};putMember(m.id,d);
-    const nid=rid();putMember(nid,{name:m.name,tid:to,total:fx?amt:Math.round(xmode.unit*n),count:n,start:today,created:Date.now(),...(fx?{kind:'fixed'}:{}),...(amt>0?{salesAmt:amt,...(fx?{pkgSales:true}:{})}:{noSales:true}),from:{tid:m.tid}});
+    const nid=rid();putMember(nid,{name:m.name,tid:to,total:fx?amt:Math.round(xmode.unit*n),count:n,start:today,created:Date.now(),...(fx?{kind:'fixed'}:{}),...(amt>0?{salesAmt:amt,...(fx?{pkgSales:true}:{})}:{noSales:true}),...(m.legacy?{legacy:true}:{}),from:{tid:m.tid}});
     xclose();changed();toast(`${m.name} ${n}회를 ${tName(to)}님에게 넘겼어요`+(amt?` (매출 ${won(amt)} 포함)`:''),undoLast);return}
   if(xmode.k==='churn'){if(!xmode.reason){$('xprev').textContent='이유를 하나 골라 주세요.';return}const d=memData(m);delete d.pros;d.churn={reason:xmode.reason,at:key(new Date())};beginAction(`${m.name} 재등록 불가 (${xmode.reason})`,m.tid);putMember(m.id,d);xclose();changed();toast(`${m.name}님을 재등록 불가으로 표시했어요`,undoLast);return}
   if(xmode.k==='ref'){const amt=Math.max(0,Math.round(num($('xamt').value))),pen=Math.max(0,Math.round(num($('xpen').value))),date=$('xdate').value||key(new Date());
@@ -997,7 +1009,7 @@ $('mform').addEventListener('submit',e=>{e.preventDefault();if(!canWrite)return;
   const kind=$('mf-kind').value==='fixed'?'fixed':'',fee=Math.max(0,Math.round(num($('mf-fee').value)));
   const id=editMember||rid();const old=members[id]||{};const svc=Math.max(0,Math.round(num($('mf-svc').value)));const ptot=kind&&!(total>0)?Math.round(cnt*pkgPrice()):total;
   const m0=kind?{name,tid,total:ptot,count:cnt,start,created:old.created||Date.now(),kind:'fixed',...(old.fee?{fee:old.fee}:{}),...($('mf-pkgsales').checked?{pkgSales:true}:{noSales:true})}:{name,tid,total,count:cnt,start,created:old.created||Date.now(),...($('mf-nosales').checked?{noSales:true}:{})};
-  const keep=['pros','churn','refund','xfer','from','salesAmt'];keep.forEach(k=>{if(old[k])m0[k]=JSON.parse(JSON.stringify(old[k]))});const prior=Math.min(cnt,Math.max(0,Math.round(num($('mf-prior').value))));delete m0.prior;if(prior>0)m0.prior=prior;const m=svc?{...m0,svc}:m0;
+  const keep=['pros','churn','refund','xfer','from','salesAmt','base','cur'];keep.forEach(k=>{if(old[k])m0[k]=JSON.parse(JSON.stringify(old[k]))});const prior=Math.min(cnt,Math.max(-cnt,Math.round(num($('mf-prior').value))));delete m0.prior;if(prior)m0.prior=prior;delete m0.legacy;if($('mf-legacy').checked)m0.legacy=true;const m=svc?{...m0,svc}:m0;
   beginAction(`${m.name} 회원권 ${members[id]?'수정':'등록'}`,m.tid);putMember(id,m);resetMember();changed()});
 $('msearch').addEventListener('input',render);
 $('mrem').onclick=()=>{remEdit=!remEdit;if(remEdit)$('mshowall').checked=false;render();if(remEdit){const i=$('mtbl').querySelector('[data-rem]');if(i)i.focus()}};
@@ -1022,13 +1034,16 @@ $('mtbl').addEventListener('click',e=>{const b=e.target.closest('button');
     const txt=`${name} ${Number(ym.slice(5))}월 진행 ${ss.length}회 (트레이너 ${tName(tid)})\n`+ss.map((x,i)=>`${i+1}. ${x.date} (${WD[fromKey(x.date).getDay()]}) ${x.hr}:${pad(x.min||0)}`).join('\n');
     navigator.clipboard.writeText(txt).then(()=>toast('복사했어요. 세션지와 대조해 보세요')).catch(()=>toast('복사가 안 됐어요. 목록을 직접 확인해 주세요'));return}
   if(!canWrite)return;
+  if(b.dataset.cur||b.dataset.curx){const m=members[b.dataset.cur||b.dataset.curx];if(!m)return;const on=!!b.dataset.cur,g=(compute().groups[m.tid+'|'+m.name]||[]);
+    beginAction(`${m.name} 차감 회원권 ${on?'지정':'해제'}`,m.tid);g.forEach(x=>{const want=on&&x.id===m.id;if(!!x.cur===want)return;const d=memData(x);if(want)d.cur=true;else delete d.cur;putMember(x.id,d)});
+    changed();toast(on?`${m.name} ${m.start} 결제 회원권부터 차감해요`:`${m.name} 지정을 풀었어요 · 결제가 빠른 회원권부터 차감해요`,undoLast);return}
   if(b.dataset.pks){const m=members[b.dataset.pks];if(!m)return;
     if(!m.pkgSales&&!(m.total>0)){const eb=document.createElement('button');eb.dataset.med=m.id;$('mtbl').appendChild(eb);eb.click();eb.remove();$('mf-pkgsales').checked=true;syncKind();$('mf-unit').textContent='결제 금액을 넣고 저장하면 이 패키지가 매출에 들어가요.';$('mf-total').focus();return}
     setPkgSales(m.id,!m.pkgSales);return}
-  if(b.dataset.med){const m=members[b.dataset.med];if(!m)return;editMember=m.id;$('mf-name').value=m.name;$('mf-tid').value=m.tid;$('mf-total').value=toMan(m.total);$('mf-count').value=m.count;$('mf-kind').value=m.kind||'';$('mf-fee').value=m.fee||'';$('mf-start').value=m.start;$('mf-svc').value=m.svc||'';$('mf-prior').value=m.prior||'';$('mf-nosales').checked=!!m.noSales&&m.kind!=='fixed';$('mf-pkgsales').checked=!!m.pkgSales;$('mf-total').dataset.auto=m._auto?'1':'0';$('mf-total').value=m.total?toMan(m.total):'';syncKind();
+  if(b.dataset.med){const m=members[b.dataset.med];if(!m)return;editMember=m.id;$('mf-name').value=m.name;$('mf-tid').value=m.tid;$('mf-total').value=toMan(m.total);$('mf-count').value=m.count;$('mf-kind').value=m.kind||'';$('mf-fee').value=m.fee||'';$('mf-start').value=m.start;$('mf-svc').value=m.svc||'';$('mf-prior').value=m.prior||'';$('mf-legacy').checked=!!m.legacy;$('mf-nosales').checked=!!m.noSales&&m.kind!=='fixed';$('mf-pkgsales').checked=!!m.pkgSales;$('mf-total').dataset.auto=m._auto?'1':'0';$('mf-total').value=m.total?toMan(m.total):'';syncKind();
     $('mfdet').open=true;$('mftitle').textContent='회원권 수정';$('mf-save').textContent='저장';$('mf-cancel').hidden=false;$('mf-del').hidden=false;$('mf-unit').textContent=`1회 단가 ${won(m.total/m.count)}`;$('mf-name').focus()}
   if(b.dataset.mre){const m=members[b.dataset.mre];if(!m)return;resetMember();$('mf-name').value=m.name;$('mf-tid').value=m.tid;$('mf-kind').value=m.kind||'';$('mf-fee').value=m.fee||'';$('mf-pkgsales').checked=!!m.pkgSales;syncKind();
-    $('mfdet').open=true;$('mf-start').value=key(new Date());$('mftitle').textContent=`${m.name} 재등록 (새 회원권)`;$('mf-save').textContent='재등록';$('mf-cancel').hidden=false;
+    $('mfdet').open=true;$('mf-legacy').checked=false;$('mf-start').value=key(new Date());$('mftitle').textContent=`${m.name} 재등록 (새 회원권)`;$('mf-save').textContent='재등록';$('mf-cancel').hidden=false;
     $('mform').scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>$(m.kind==='fixed'?'mf-count':'mf-total').focus(),300);return}
   if(b.dataset.mdel){delMember(b.dataset.mdel)}
   if(b.dataset.mxfer)openXfer(b.dataset.mxfer);
@@ -1093,7 +1108,7 @@ route();
   db.collection('logs').where('date','>=',addDays(key(new Date()),-14)).onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};m[d.id]={date:v.date,entries:Array.isArray(v.entries)?v.entries.filter(x=>x&&typeof x.msg==='string'&&typeof x.at==='number'):[]}});logDocs=m;rebuildLogs()},()=>{});
   db.collection('notes').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(typeof v.text==='string'&&typeof v.name==='string')m[d.id]={tid:v.tid,name:v.name,text:v.text.slice(0,300),at:num(v.at)}});notes=m;changed()},()=>{});
   db.collection('members').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};
-    if(typeof v.name==='string'&&typeof v.tid==='string'&&typeof v.start==='string'&&num(v.count)>0){const autoT=v.kind==='fixed'&&!(num(v.total)>0);m[d.id]={id:d.id,name:v.name.trim(),tid:v.tid,total:autoT?Math.round(Math.round(num(v.count))*pkgPrice()):Math.max(0,num(v.total)),...(autoT?{_auto:true}:{}),count:Math.round(num(v.count)),start:v.start,created:num(v.created),kind:v.kind==='fixed'?'fixed':'',fee:Math.max(0,num(v.fee)),svc:Math.max(0,Math.round(num(v.svc))),...(num(v.prior)>0?{prior:Math.round(num(v.prior))}:{}),...(v.base&&typeof v.base==='object'&&typeof v.base.at==='string'&&num(v.base.used)>=0?{base:{at:v.base.at,used:Math.round(num(v.base.used))}}:{}),noSales:v.noSales===true||(v.kind==='fixed'&&v.pkgSales!==true),...(v.kind==='fixed'&&v.pkgSales===true?{pkgSales:true}:{}),...(v.salesAmt!=null&&v.salesAmt!==''&&Number.isFinite(Number(v.salesAmt))?{salesAmt:Math.max(0,Math.round(num(v.salesAmt)))}:{}),...(v.pros&&typeof v.pros==='object'?{pros:{amt:Math.max(0,num(v.pros.amt)),cnt:Math.max(0,Math.round(num(v.pros.cnt))),ym:typeof v.pros.ym==='string'?v.pros.ym:key(new Date()).slice(0,7)}}:{}),
+    if(typeof v.name==='string'&&typeof v.tid==='string'&&typeof v.start==='string'&&num(v.count)>0){const autoT=v.kind==='fixed'&&!(num(v.total)>0);m[d.id]={id:d.id,name:v.name.trim(),tid:v.tid,total:autoT?Math.round(Math.round(num(v.count))*pkgPrice()):Math.max(0,num(v.total)),...(autoT?{_auto:true}:{}),count:Math.round(num(v.count)),start:v.start,created:num(v.created),kind:v.kind==='fixed'?'fixed':'',fee:Math.max(0,num(v.fee)),svc:Math.max(0,Math.round(num(v.svc))),...(Math.round(num(v.prior))!==0?{prior:Math.round(num(v.prior))}:{}),...(v.legacy===true?{legacy:true}:{}),...(v.cur===true?{cur:true}:{}),...(v.base&&typeof v.base==='object'&&typeof v.base.at==='string'&&num(v.base.used)>=0?{base:{at:v.base.at,used:Math.round(num(v.base.used))}}:{}),noSales:v.noSales===true||(v.kind==='fixed'&&v.pkgSales!==true),...(v.kind==='fixed'&&v.pkgSales===true?{pkgSales:true}:{}),...(v.salesAmt!=null&&v.salesAmt!==''&&Number.isFinite(Number(v.salesAmt))?{salesAmt:Math.max(0,Math.round(num(v.salesAmt)))}:{}),...(v.pros&&typeof v.pros==='object'?{pros:{amt:Math.max(0,num(v.pros.amt)),cnt:Math.max(0,Math.round(num(v.pros.cnt))),ym:typeof v.pros.ym==='string'?v.pros.ym:key(new Date()).slice(0,7)}}:{}),
       ...(v.refund&&typeof v.refund==='object'&&typeof v.refund.date==='string'?{refund:{amt:Math.max(0,num(v.refund.amt)),pen:Math.max(0,num(v.refund.pen)),date:v.refund.date,keep:Math.max(0,num(v.refund.keep))}}:{}),
       ...(v.xfer&&typeof v.xfer==='object'&&typeof v.xfer.to==='string'?{xfer:{n:Math.max(0,num(v.xfer.n)),to:v.xfer.to,at:String(v.xfer.at||''),...(num(v.xfer.sales)>0?{sales:num(v.xfer.sales)}:{})}}:{}),
       ...(v.from&&typeof v.from==='object'&&typeof v.from.tid==='string'?{from:{tid:v.from.tid}}:{}),

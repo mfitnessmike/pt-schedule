@@ -44,6 +44,10 @@
 #ptAcc .box{background:var(--bg,#fff);color:var(--ink,#15171b);border-radius:16px;padding:20px;width:min(520px,100%);max-height:80vh;overflow:auto;font:15px/1.5 "IBM Plex Sans KR",system-ui,sans-serif}\
 #ptAcc h3{margin:0 0 4px}#ptAcc p{margin:0 0 12px;color:var(--mut,#666d79);font-size:13px}\
 #ptAcc li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line,#d9dce1)}\
+#ptAcc li .em{display:grid;min-width:0;word-break:break-all}#ptAcc li .em small{color:var(--mut,#666d79);font-size:12px}#ptAcc li .act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}\
+#ptAcc button.rej{border-color:#f05a3c;color:#c2410c}#ptAcc .on{color:#1a7f37;font-weight:600}\
+#ptAcc .ptTabs{display:flex;gap:6px;margin:4px 0 10px}#ptAcc .ptTabs button[aria-pressed=true]{background:var(--ink,#15171b);color:var(--bg,#fff);border-color:var(--ink,#15171b)}\
+#ptAcc table{width:100%;border-collapse:collapse;font-size:13px}#ptAcc td,#ptAcc th{padding:6px 4px;border-bottom:1px solid var(--line,#d9dce1);text-align:left;vertical-align:top}#ptAcc th{color:var(--mut,#666d79);font-weight:500}\
 #ptAcc ul{list-style:none;margin:0;padding:0}#ptAcc select,#ptAcc button{min-height:36px;border-radius:8px;border:1px solid var(--line,#d9dce1);background:var(--bg,#fff);color:inherit;font:inherit;padding:0 10px;cursor:pointer}\
 ';
 
@@ -51,6 +55,37 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function whenBody(fn) { if (document.body) fn(); else document.addEventListener('DOMContentLoaded', fn); }
   whenBody(function () { var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); });
+
+  // ---------- 활동 기록 (로그인 이력 · 마지막 활동) ----------
+  function device() {
+    var u = navigator.userAgent || '';
+    var os = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? (/Mobile/.test(u) ? 'Android 폰' : 'Android 태블릿') : /Windows/.test(u) ? 'Windows PC' : /Macintosh/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : '기타';
+    var br = /SamsungBrowser/.test(u) ? '삼성 인터넷' : /KAKAOTALK/i.test(u) ? '카카오톡' : /NAVER/.test(u) ? '네이버' : /Edg\//.test(u) ? 'Edge' : /CriOS|Chrome\//.test(u) ? 'Chrome' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Safari/.test(u) ? 'Safari' : '';
+    return os + (br ? ' · ' + br : '');
+  }
+  var lastTouch = 0;
+  function touch(kind) {
+    if (!sb || !session) return Promise.resolve();
+    if (kind === 'active' && Date.now() - lastTouch < 120000) return Promise.resolve();
+    lastTouch = Date.now();
+    return sb.rpc('touch_seen', { kind: kind, device: device() }).then(function () {}, function () {});
+  }
+  var watching = false;
+  function watchActivity() {
+    if (watching) return; watching = true;
+    ['pointerdown', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { touch('active'); }, { passive: true, capture: true }); });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') touch('open'); });
+  }
+  function ago(t) {
+    if (!t) return '기록 없음';
+    var d = (Date.now() - new Date(t).getTime()) / 1000;
+    if (d < 120) return '방금';
+    if (d < 3600) return Math.floor(d / 60) + '분 전';
+    if (d < 86400) return Math.floor(d / 3600) + '시간 전';
+    if (d < 86400 * 7) return Math.floor(d / 86400) + '일 전';
+    return when(t);
+  }
+  function when(t) { var x = new Date(t); function z(n) { return (n < 10 ? '0' : '') + n; } return (x.getMonth() + 1) + '/' + x.getDate() + ' ' + z(x.getHours()) + ':' + z(x.getMinutes()); }
 
   function showScreen(html, bind) {
     whenBody(function () {
@@ -78,7 +113,7 @@
           var r = await sb.auth.signInWithPassword({ email: E.value.trim(), password: P.value });
           busy(false);
           if (r.error) { M.textContent = /confirm/i.test(r.error.message) ? '가입 확인 메일의 링크를 먼저 눌러 주세요.' : '이메일이나 비밀번호가 맞지 않아요.'; return; }
-          session = r.data.session; afterLogin(resolve);
+          session = r.data.session; await touch('login'); afterLogin(resolve);
         };
         n.querySelector('#ptUp').onclick = async function () {
           if (P.value.length < 6) { M.textContent = '비밀번호는 6자 이상으로 정해 주세요.'; return; }
@@ -117,6 +152,7 @@
   }
 
   async function afterLogin(resolve) {
+    touch('open');
     profile = await loadProfile();
     if (!profile || profile.role === 'pending') {
       showScreen('<h2>승인 기다리는 중</h2><p>' + esc(session.user.email) + ' 계정으로 가입됐어요. 원장님이 승인하면 바로 쓸 수 있어요.</p><button class="pri" id="ptRe">승인됐는지 다시 확인</button><button id="ptOut">로그아웃</button>', function (n) {
@@ -125,7 +161,7 @@
       });
       return;
     }
-    hideScreen(); topBar(); resolve();
+    hideScreen(); topBar(); watchActivity(); resolve();
   }
 
   async function logout() {
@@ -162,24 +198,61 @@
     });
   }
 
-  async function accounts() {
-    var r = await sb.from('profiles').select('id,email,role,created_at').order('created_at');
+  async function accounts(tab) {
+    var r = await sb.from('profiles').select('id,email,role,created_at,last_seen,last_login').order('created_at');
+    var extra = !r.error;
+    if (r.error) r = await sb.from('profiles').select('id,email,role,created_at').order('created_at');
     var list = r.data || [];
     var lab = { admin: '원장 (모든 권한)', trainer: '트레이너', desk: '센터 공용', pending: '승인 대기' };
-    var n = el('<div id="ptAcc"><div class="box"><h3>계정 관리</h3><p>새로 가입한 사람은 "승인 대기"예요. 트레이너로 바꾸면 바로 쓸 수 있어요. <b>센터 공용</b>은 센터 컴퓨터용이에요. 모든 트레이너 일정과 회원권을 입력할 수 있지만 정산·매출은 안 보여요. 그만둔 사람은 "승인 대기"로 되돌리면 접근이 막혀요.</p><ul>' +
-      list.map(function (p) {
-        var me = p.id === session.user.id;
-        return '<li><span>' + esc(p.email) + (me ? ' <small>(나)</small>' : '') + '</span>' +
-          (me ? '<span>' + lab[p.role] + '</span>' :
-            '<select data-id="' + esc(p.id) + '">' + ['pending', 'trainer', 'desk', 'admin'].map(function (k) { return '<option value="' + k + '"' + (k === p.role ? ' selected' : '') + '>' + lab[k] + '</option>'; }).join('') + '</select>') + '</li>';
-      }).join('') + '</ul><div style="text-align:right;margin-top:12px"><button type="button" id="ptAccX">닫기</button></div></div></div>');
+    tab = tab || 'acc';
+    var old = document.getElementById('ptAcc'); if (old) old.remove();
+    var head = '<h3>계정 관리</h3><div class="ptTabs"><button type="button" data-tab="acc" aria-pressed="' + (tab === 'acc') + '">계정 · 마지막 활동</button><button type="button" data-tab="log" aria-pressed="' + (tab === 'log') + '">로그인 이력</button></div>';
+    var body = '';
+    if (tab === 'acc') {
+      list.sort(function (a, b) { return (a.role === 'pending' ? 0 : 1) - (b.role === 'pending' ? 0 : 1) || String(b.last_seen || '').localeCompare(String(a.last_seen || '')); });
+      body = '<p>새로 가입한 사람은 "승인 대기"예요. 트레이너로 바꾸면 바로 쓸 수 있어요. 모르는 가입은 <b>승인 거절</b>을 누르면 가입 기록(이메일)까지 지워져요. 그만둔 사람은 "승인 대기"로 되돌리면 접근이 막혀요.</p>' +
+        (extra ? '' : '<p style="color:#c2410c">마지막 활동·로그인 이력·승인 거절을 쓰려면 supabase/update-accounts.sql 을 한 번 실행해 주세요.</p>') + '<ul>' +
+        list.map(function (p) {
+          var me = p.id === session.user.id, fresh = p.last_seen && Date.now() - new Date(p.last_seen).getTime() < 600000;
+          var info = extra ? '<small>' + (fresh ? '<span class="on">● 접속 중</span>' : '마지막 활동 ' + ago(p.last_seen)) + (p.last_login ? ' · 로그인 ' + when(p.last_login) : '') + (p.role === 'pending' && p.created_at ? ' · 가입 ' + when(p.created_at) : '') + '</small>' : '';
+          return '<li><span class="em">' + esc(p.email) + (me ? ' <small>(나)</small>' : '') + info + '</span><span class="act">' +
+            (me ? '<span>' + lab[p.role] + '</span>' :
+              '<select data-id="' + esc(p.id) + '" aria-label="' + esc(p.email) + ' 권한">' + ['pending', 'trainer', 'desk', 'admin'].map(function (k) { return '<option value="' + k + '"' + (k === p.role ? ' selected' : '') + '>' + lab[k] + '</option>'; }).join('') + '</select>' +
+              (p.role === 'pending' && extra ? '<button type="button" class="rej" data-rej="' + esc(p.id) + '" data-em="' + esc(p.email) + '">승인 거절</button>' : '')) + '</span></li>';
+        }).join('') + '</ul>';
+    } else {
+      var q = await sb.from('login_log').select('email,kind,device,at').order('at', { ascending: false }).limit(200);
+      var logs = q.data || [], who = accounts.who || '';
+      var ems = []; logs.forEach(function (l) { if (l.email && ems.indexOf(l.email) < 0) ems.push(l.email); });
+      if (who) logs = logs.filter(function (l) { return l.email === who; });
+      body = q.error ? '<p style="color:#c2410c">로그인 이력을 쓰려면 supabase/update-accounts.sql 을 한 번 실행해 주세요.</p>' :
+        '<p>최근 200건이에요. 비밀번호로 로그인한 때와, 저장된 로그인으로 30분 넘게 쉬었다가 다시 들어온 때가 남아요. 1년 지난 기록은 자동으로 지워져요.</p>' +
+        '<label style="display:flex;gap:6px;align-items:center;margin-bottom:8px;font-size:13px">계정 <select id="ptLogWho"><option value="">전체</option>' + ems.map(function (e) { return '<option' + (e === who ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('') + '</select></label>' +
+        (logs.length ? '<table><thead><tr><th>시각</th><th>계정</th><th>방법</th><th>기기</th></tr></thead><tbody>' + logs.map(function (l) {
+          return '<tr><td style="white-space:nowrap">' + when(l.at) + '</td><td style="word-break:break-all">' + esc(l.email || '(지운 계정)') + '</td><td style="white-space:nowrap">' + (l.kind === 'login' ? '로그인' : '접속') + '</td><td>' + esc(l.device || '') + '</td></tr>';
+        }).join('') + '</tbody></table>' : '<p>아직 기록이 없어요.</p>');
+    }
+    var n = el('<div id="ptAcc"><div class="box">' + head + body + '<div style="text-align:right;margin-top:12px"><button type="button" id="ptAccX">닫기</button></div></div></div>');
     document.body.appendChild(n);
     n.querySelector('#ptAccX').onclick = function () { n.remove(); topBar(); };
     n.addEventListener('click', function (e) { if (e.target === n) { n.remove(); topBar(); } });
+    n.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { accounts(b.dataset.tab); }; });
+    var w = n.querySelector('#ptLogWho'); if (w) w.onchange = function () { accounts.who = w.value; accounts('log'); };
     n.querySelectorAll('select[data-id]').forEach(function (s) {
       s.onchange = async function () {
         var u = await sb.from('profiles').update({ role: s.value }).eq('id', s.dataset.id);
-        if (u.error) { alertBox('바꾸지 못했어요: ' + u.error.message); }
+        if (u.error) { alertBox('바꾸지 못했어요: ' + u.error.message); return; }
+        accounts('acc');
+      };
+    });
+    n.querySelectorAll('[data-rej]').forEach(function (b) {
+      b.onclick = async function () {
+        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 지울까요? 한 번 더'; setTimeout(function () { if (b.isConnected) { b.dataset.sure = ''; b.textContent = '승인 거절'; } }, 4000); return; }
+        b.disabled = true;
+        var x = await sb.rpc('admin_reject_user', { target: b.dataset.rej });
+        if (x.error) { b.disabled = false; alertBox('지우지 못했어요: ' + x.error.message); return; }
+        alertBox(b.dataset.em + ' 가입을 거절하고 지웠어요');
+        accounts('acc');
       };
     });
   }

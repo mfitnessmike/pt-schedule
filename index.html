@@ -6,11 +6,11 @@
 <title>PT 일일 스케줄</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261207b">
+<link rel="stylesheet" href="style.css?v=20261207f">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="config.js?v=20261207b"></script>
-<script src="supabase-shim.js?v=20261207b"></script>
+<script src="config.js?v=20261207f"></script>
+<script src="supabase-shim.js?v=20261207f"></script>
 </head>
 <body>
 <section class="band"><div class="wrap">
@@ -54,7 +54,8 @@
       <label id="mf-totalw">결제 금액 (원)<input id="mf-total" type="number" min="0" step="any" required placeholder="예: 660000" inputmode="numeric"></label>
       <label>횟수<input id="mf-count" type="number" min="1" step="1" required inputmode="numeric"></label>
       <label>서비스 횟수 <small class="muted">(0원 · 서비스 수업으로 차감)</small><input id="mf-svc" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
-      <label>사이트 사용 전 진행 횟수 <small class="muted">(기존 회원만 · 이미 한 수업)</small><input id="mf-prior" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+      <label>사이트 사용 전 진행 횟수 <small class="muted">(기존 회원만 · 이미 한 수업)</small><input id="mf-prior" type="number" step="1" inputmode="numeric" placeholder="0"></label>
+      <label class="chk" id="mf-legw" style="align-self:end" title="12월 정식 시작 전 계약이에요. 어느 달 매출·판매 수업·정산에도 들어가지 않아요."><input type="checkbox" id="mf-legacy"> 기존 회원 (12월 이전 계약 · 매출 집계 안 함)</label>
       <label class="chk" id="mf-nosw" style="align-self:end"><input type="checkbox" id="mf-nosales"> 내 매출에서 빼기 (양도·배정 등)</label>
       <label class="chk" id="mf-pksw" hidden style="align-self:end"><input type="checkbox" id="mf-pkgsales"> 매출 적용 (내 매출에 넣기)</label>
       <label id="mf-feew" hidden style="display:none"><input id="mf-fee" type="hidden"></label>
@@ -116,6 +117,6 @@
   <div class="dl" id="dbtns"></div>
 </form></dialog>
 
-<script src="app.js?v=20261207b"></script>
+<script src="app.js?v=20261207f"></script>
 </body>
 </html>
