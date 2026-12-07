@@ -358,3 +358,6 @@ details#mfdet>summary{display:none}
 }
 .typerow button{flex:1 1 0;min-width:0;padding:0 4px;white-space:nowrap;font-size:14px}
 #dregmsg.need{color:#c2410c}#dregmsg.need .muted{color:#c2410c}
+.payrow{display:grid;grid-template-columns:minmax(0,640px) minmax(260px,1fr);gap:16px;align-items:start}.payrow>.card{max-width:none}
+.card.side{gap:18px;align-content:start}.ledger.mini{margin-top:6px;font-size:14px}.ledger.mini td{padding:6px 4px}
+@media (max-width:900px){.payrow{grid-template-columns:1fr}}
