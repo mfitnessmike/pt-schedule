@@ -6,15 +6,15 @@
 <title>PT 일일 스케줄</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261207zb">
+<link rel="stylesheet" href="style.css?v=20261207zc">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>(function(){function show(t){var n=document.getElementById('note');if(n&&/불러오는 중/.test(n.textContent)){n.textContent=t;n.style.color='#c2410c'}}
 window.addEventListener('error',function(e){if(!e.message)return;show('오류가 났어요: '+e.message+' ('+String(e.filename||'').split('/').pop().split('?')[0]+' '+e.lineno+'줄) · 이 문구를 캡처해서 보내 주세요')});
 window.addEventListener('unhandledrejection',function(e){var r=e.reason;show('오류가 났어요: '+(r&&r.message||r)+' · 이 문구를 캡처해서 보내 주세요')});
 setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바일은 새로고침)를 눌러 보고, 그래도 같으면 이 화면을 캡처해서 보내 주세요.')},20000)})()</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="config.js?v=20261207zb"></script>
-<script src="supabase-shim.js?v=20261207zb"></script>
+<script src="config.js?v=20261207zc"></script>
+<script src="supabase-shim.js?v=20261207zc"></script>
 </head>
 <body>
 <section class="band"><div class="wrap">
@@ -121,6 +121,6 @@ setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바�
   <div class="dl" id="dbtns"></div>
 </form></dialog>
 
-<script src="app.js?v=20261207zb"></script>
+<script src="app.js?v=20261207zc"></script>
 </body>
 </html>
