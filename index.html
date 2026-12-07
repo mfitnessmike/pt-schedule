@@ -6,11 +6,11 @@
 <title>PT 일일 스케줄</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261130t">
+<link rel="stylesheet" href="style.css?v=20261207b">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="config.js?v=20261130t"></script>
-<script src="supabase-shim.js?v=20261130t"></script>
+<script src="config.js?v=20261207b"></script>
+<script src="supabase-shim.js?v=20261207b"></script>
 </head>
 <body>
 <section class="band"><div class="wrap">
@@ -54,6 +54,7 @@
       <label id="mf-totalw">결제 금액 (원)<input id="mf-total" type="number" min="0" step="any" required placeholder="예: 660000" inputmode="numeric"></label>
       <label>횟수<input id="mf-count" type="number" min="1" step="1" required inputmode="numeric"></label>
       <label>서비스 횟수 <small class="muted">(0원 · 서비스 수업으로 차감)</small><input id="mf-svc" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+      <label>사이트 사용 전 진행 횟수 <small class="muted">(기존 회원만 · 이미 한 수업)</small><input id="mf-prior" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
       <label class="chk" id="mf-nosw" style="align-self:end"><input type="checkbox" id="mf-nosales"> 내 매출에서 빼기 (양도·배정 등)</label>
       <label class="chk" id="mf-pksw" hidden style="align-self:end"><input type="checkbox" id="mf-pkgsales"> 매출 적용 (내 매출에 넣기)</label>
       <label id="mf-feew" hidden style="display:none"><input id="mf-fee" type="hidden"></label>
@@ -63,8 +64,8 @@
     <p class="muted" id="mf-unit" style="margin:0 0 6px"></p>
     </details>
     <div class="bar"><div class="grp"><input id="msearch" type="search" placeholder="회원 이름 검색" aria-label="회원 이름 검색" autocomplete="off"><span class="muted">트레이너</span><select id="mfilter" aria-label="트레이너 거르기"></select>
-      <label class="chk" style="margin:0"><input type="checkbox" id="mshowall"> 끝난 회원권도 보기</label><button class="b" id="scart" type="button">📝 세일즈 대상<b id="scartn">0</b></button></div></div>
-    <div class="sum" id="msum"></div>
+      <label class="chk" style="margin:0"><input type="checkbox" id="mshowall"> 끝난 회원권도 보기</label><button class="b" id="mrem" type="button">✏️ 잔여 맞추기</button><button class="b pri" id="mremsave" type="button" hidden>변경 저장</button><button class="b" id="scart" type="button">📝 세일즈 대상<b id="scartn">0</b></button></div></div>
+    <p class="note" id="mremnote" hidden>회원별로 <b>지금 실제로 남은 횟수</b>를 잔여 칸에 넣고 <b>변경 저장</b>을 누르세요. 사이트에 기록 안 된 예전 수업 수는 자동으로 계산돼서 빠져요. 매출·정산 금액은 바뀌지 않아요.</p><div class="sum" id="msum"></div>
     <div class="scroll"><table class="ledger stack" id="mtbl"></table></div>
     <div id="unreg"></div>
   </div>
@@ -115,6 +116,6 @@
   <div class="dl" id="dbtns"></div>
 </form></dialog>
 
-<script src="app.js?v=20261130t"></script>
+<script src="app.js?v=20261207b"></script>
 </body>
 </html>
