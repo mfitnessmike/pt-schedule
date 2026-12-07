@@ -361,3 +361,5 @@ details#mfdet>summary{display:none}
 .payrow{display:grid;grid-template-columns:minmax(0,640px) minmax(260px,1fr);gap:16px;align-items:start}.payrow>.card{max-width:none}
 .card.side{gap:18px;align-content:start}.ledger.mini{margin-top:6px;font-size:14px}.ledger.mini td{padding:6px 4px}
 @media (max-width:900px){.payrow{grid-template-columns:1fr}}
+.rnw{display:grid;gap:6px}.rnw details{border:1px solid var(--line);border-radius:10px;padding:0 12px}.rnw summary{min-height:46px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none}.rnw summary::-webkit-details-marker{display:none}.rnw summary::after{content:'›';margin-left:auto;color:var(--mut);transition:transform .15s}.rnw details[open] summary::after{transform:rotate(90deg)}.rnw .dot{width:10px;height:10px;border-radius:50%;flex:none}.rnw table{margin:0 0 10px}
+.sidecol{display:grid;gap:16px;align-content:start}.card.side.exp{border-color:var(--acc)}
