@@ -116,13 +116,14 @@ function payFor(tid,ym){
   const by={};let classRev=0,unpaid=0,rateRev=0,fixedPay=0,fixedN=0;const pkr=pkgRateOf(tid,ym);
   list.forEach(s=>{const unit=s.pkg?unitOf(s.pkg):0;classRev+=unit;if(!s.pkg)unpaid++;
     const fx=s.pkg&&s.pkg.kind==='fixed';if(fx){fixedPay+=pkr;fixedN++}else rateRev+=unit;
-    const k=s.name+(s.pkg?(fx?' (패키지)':''):' (미등록)');(by[k]=by[k]||{name:k,n:0,unit,amt:0,fee:fx?pkr:0,fx,mem:s.pkg||null});by[k].n++;by[k].amt+=unit});
+    const g=s.pkg?(c.groups[s.pkg.tid+'|'+s.pkg.name]||[]):[],gi=g.length>1?g.indexOf(s.pkg)+1:0,k=s.pkg?s.pkg.id:'u|'+s.name;   // 같은 사람이라도 회원권(계약)마다 따로
+    (by[k]=by[k]||{name:s.name+(gi?gi:'')+(s.pkg?(fx?' (패키지)':''):((c.groups[tid+'|'+s.name]||[]).length?' (횟수 초과 · 재등록 필요)':' (미등록)')),n:0,unit,amt:0,fee:fx?pkr:0,fx,mem:s.pkg||null,ord:gi,pn:s.name,start:s.pkg?s.pkg.start:''});by[k].n++;by[k].amt+=unit});
   const newSales=autoSales(tid,ym),sm0=salesFor(tid,ym),salesManual=sm0==null||!(num(sm0)>0)?null:num(sm0),sales=salesManual!=null?num(salesManual):newSales;
   const plan=(c.sessions[tid]||[]).filter(s=>!s.done&&s.date>=from&&s.date<=to);let planRate=0,planFixed=0;
   plan.forEach(s=>{if(!s.pkg)return;if(s.pkg.kind==='fixed')planFixed+=pkr;else planRate+=unitOf(s.pkg)});
   const base=rateFor(sales),rr=rateOf(tid,base);const noRate=rr.rate==null,rate=noRate?0:rr.rate;
   const ov=pkgOverride(tid,ym),fixedEst=fixedPay;
-  return {n:list.length,classRev,rateRev,fixedPay,fixedEst,pkgSet:ov!=null,pkgRate:pkr,fixedN,by:Object.values(by).sort((a,b)=>b.amt-a.amt),unpaid,newSales,sales,salesManual,planN:plan.length,planRate,planFixed,rate,rateSrc:rr.src,baseRate:base,noRate,sup:supFor(tid,ym),pay:rateRev*rate/100+fixedPay+supFor(tid,ym)};
+  return {n:list.length,classRev,rateRev,fixedPay,fixedEst,pkgSet:ov!=null,pkgRate:pkr,fixedN,by:(()=>{const v=Object.values(by),tot={};v.forEach(x=>tot[x.pn]=(tot[x.pn]||0)+x.amt);return v.sort((a,b)=>tot[b.pn]-tot[a.pn]||a.pn.localeCompare(b.pn)||a.ord-b.ord)})(),unpaid,newSales,sales,salesManual,planN:plan.length,planRate,planFixed,rate,rateSrc:rr.src,baseRate:base,noRate,sup:supFor(tid,ym),pay:rateRev*rate/100+fixedPay+supFor(tid,ym)};
 }
 function linkOf(tid){return Object.entries(pays).find(([id,v])=>v.tid===tid&&!id.startsWith('t-')&&id!=='_rates')}
 let adminRates={},adminPkg={};
@@ -403,6 +404,12 @@ function saveRemains(){const ins=[...$('mtbl').querySelectorAll('[data-rem]')],c
   if(!ch.length){remEdit=false;render();toast('바뀐 잔여 횟수가 없어요');return}
   beginAction(`잔여 횟수 맞추기 ${ch.length}명`,ch[0].m.tid);const eff=compute().effB;ch.forEach(({m,np})=>{const d=memData(m);const b=(eff[m.id]||{used:0}).used,pr=np-b;if(pr)d.prior=pr;else delete d.prior;putMember(m.id,d)});
   remEdit=false;changed();const bad=ch.filter(x=>!x.ok);toast(`${ch.length}명 잔여 횟수를 맞췄어요`+(bad.length?` (${bad.map(x=>x.m.name).join(', ')}: 사이트에 기록된 수업보다 많이 남길 수 없어 최대치로 맞췄어요)`:''),undoLast)}
+// 30일 이상 수업이 없는 회원 (남은 횟수가 있는 회원권 기준)
+let msub='all',mAllList=false;
+function idleOf(m){if(m.refund||m.xfer||m.churn||remainOf(m).remain<=0)return null;const c=compute(),today=key(new Date()),g=c.groups[m.tid+'|'+m.name]||[m],ids=new Set(g.map(x=>x.id));
+  const ss=(c.sessions[m.tid]||[]).filter(s=>s.pkg&&ids.has(s.pkg.id)),last=ss.filter(s=>s.done).pop(),next=ss.find(s=>!s.done);
+  const b=g.map(x=>c.effB[x.id]).find(Boolean),ref=last?last.date:(b?b.at:m.start);if(!ref||ref>today)return null;
+  const days=Math.round((fromKey(today)-fromKey(ref))/86400000);return days>=30?{days,last:last?last.date:null,ref,next:next?next.date:null}:null}
 function renderMembers(){
   const tOpts=cfg.trainers.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
   const keepTid=$('mf-tid').value;$('mf-tid').innerHTML=tOpts;$('mf-tid').value=(!adminUI()&&!isDesk&&me)||keepTid||me||(cfg.trainers[0]||{}).id||'';
@@ -422,7 +429,22 @@ function renderMembers(){
   $('mrem').textContent=remEdit?'취소':'✏️ 잔여 맞추기';$('mremsave').hidden=!remEdit;$('mremnote').hidden=!remEdit;
   $('msum').innerHTML=`<span>진행 중 회원권<b>${active.length}</b></span><span>재등록 상담 대상<b>${renew.length}</b>명</span>`;
   const cl=cartOf(f);$('scartn').textContent=cl.length;
-  const rk=list.filter(m=>latest.has(m.id)&&riskOf(m).length).length,ch=list.filter(m=>latest.has(m.id)&&m.churn).length;
+  const rk=list.filter(m=>latest.has(m.id)&&riskOf(m).length).length,ch=list.filter(m=>latest.has(m.id)&&m.churn).length,idl=list.filter(m=>idleOf(m));
+  $('midlen').textContent=idl.length;const exps=Object.values(compute().groups).map(g=>g[g.length-1]).filter(m=>(!f||m.tid===f)&&(!q||m.name.includes(q))&&!m.refund&&!m.xfer&&remainOf(m).remain<=0).map(m=>{const c=compute(),last=(c.sessions[m.tid]||[]).filter(s=>s.pkg&&s.pkg.id===m.id&&s.done).pop();return {m,d:last?last.date:(c.effB[m.id]?c.effB[m.id].at:'')}}).sort((a,b)=>b.d.localeCompare(a.d));
+  $('mexpn').textContent=exps.length;document.querySelectorAll('[data-msub]').forEach(b=>{const on=b.dataset.msub===msub;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
+  $('mallview').hidden=msub!=='all';
+  {const fold=(adminUI()||isDesk)&&!q,c=compute(),st=cfg.trainers.map(t=>{const gs=Object.values(c.groups).filter(g=>g[0].tid===t.id&&g.some(m=>!m.xfer));return {t,people:gs.length,act:Object.values(members).filter(m=>m.tid===t.id&&!m.xfer&&!m.refund&&remainOf(m).remain>0).length,idle:Object.values(members).filter(m=>m.tid===t.id&&!m.xfer&&idleOf(m)).length,exp:gs.map(g=>g[g.length-1]).filter(m=>!m.refund&&!m.xfer&&remainOf(m).remain<=0).length}});
+   const cards=fold&&!f&&!mAllList,ov=cards&&msub==='all';$('mtrtabs').hidden=!fold;$('msubtabs').hidden=fold;$('mallview').classList.toggle('ov',ov);$('mtrgrid').hidden=!ov;
+   if(fold){const vb=(v,l,n,cls)=>`<button type="button" data-mview="${v}" class="view${cls?' on':''}">${l}${n!=null?` <b class="${v==='exp'?'gray':''}">${n}</b>`:''}</button>`;
+     $('mtrtabs').innerHTML=vb('cards','트레이너별',null,ov)+vb('list','전체 회원 목록',null,msub==='all'&&!f&&mAllList)+vb('idle','장기 미진행 회원',Object.values(members).filter(m=>!m.xfer&&idleOf(m)).length,msub==='idle'&&!f)+vb('exp','만료 회원',Object.values(c.groups).map(g=>g[g.length-1]).filter(m=>!m.refund&&!m.xfer&&remainOf(m).remain<=0).length,msub==='exp'&&!f)+'<span class="sep"></span>'+st.map(x=>`<button type="button" data-mtr="${esc(x.t.id)}" class="${f===x.t.id?'on':''}"><span class="dot" style="background:${okColor(x.t.color)}"></span>${esc(x.t.name)} ${msub==='idle'?`<em>미진행 ${x.idle}</em>`:msub==='exp'?`<em>만료 ${x.exp}</em>`:`<em>진행 ${x.act}</em>`}<small>${x.people}명</small></button>`).join('');
+     const grid=(k,lbl,unit,note)=>`<p class="muted" style="margin:4px 0 8px">${note} 트레이너를 누르면 그 선생님 회원이 보여요. 합계 <b style="color:var(--ink)">${st.reduce((a,x)=>a+x[k],0)}${unit}</b> <button type="button" class="b sm" data-mlistall>전체 한 번에 보기</button></p><div class="mtrcards">${st.map(x=>`<button type="button" class="mtrcard${x[k]?'':' zero'}" data-mtr="${esc(x.t.id)}"><span class="dot" style="background:${okColor(x.t.color)}"></span><b>${esc(x.t.name)}</b><span class="lbl">${lbl}</span><span class="big2">${x[k]}<small>${unit}</small></span><small class="muted">전체 회원 ${x.people}명</small></button>`).join('')}</div>`;
+     if(cards&&msub==='idle'){$('midleview').innerHTML=grid('idle','장기 미진행','명','남은 횟수가 있는데 30일 넘게 수업이 없는 회원이에요.');$('mallview').hidden=true;$('midleview').hidden=false;return}
+     if(cards&&msub==='exp'){$('mexpview').innerHTML=grid('exp','만료 · 재등록 안 함','명','회원권을 다 쓰고 아직 재등록하지 않은 회원이에요.');$('mallview').hidden=true;$('mexpview').hidden=false;return}
+     if(!f)$('mtrgrid').innerHTML=`<p class="muted" style="margin:0 0 8px">트레이너를 누르면 그 선생님이 가진 회원이 보여요. 진행 중 수강권 <b style="color:var(--ink)">${st.reduce((a,x)=>a+x.act,0)}개</b> · 전체 회원 ${st.reduce((a,x)=>a+x.people,0)}명</p><div class="mtrcards">${st.map(x=>`<button type="button" class="mtrcard" data-mtr="${esc(x.t.id)}"><span class="dot" style="background:${okColor(x.t.color)}"></span><b>${esc(x.t.name)}</b><span class="lbl">진행 중 수강권</span><span class="big2">${x.act}<small>개</small></span><small class="muted">전체 회원 ${x.people}명</small></button>`).join('')}</div>`}}$('midleview').hidden=msub!=='idle';$('mexpview').hidden=msub!=='exp';
+  if(msub==='exp'){const fd=d=>d?`${d.slice(2,4)}.${Number(d.slice(5,7))}.${Number(d.slice(8))}`:'<span class="muted">-</span>';
+    $('mexpview').innerHTML=`<p class="muted" style="margin:4px 0 10px">회원권을 다 쓰고 아직 새 회원권을 등록하지 않은 회원이에요. 최근에 만료된 순서예요. 재등록하면 자동으로 빠져요.</p>`+(exps.length?`<table class="ledger stack"><thead><tr><th>회원</th>${f?'':'<th>트레이너</th>'}<th>만료일</th><th class="n">마지막 회원권</th><th>상태</th></tr></thead><tbody>${exps.map(({m,d})=>`<tr><td><b>${esc(m.name)}</b></td>${f?'':`<td>${esc(tName(m.tid))}</td>`}<td>${fd(d)}</td><td class="n">${m.count}회${m.kind==='fixed'?' · 패키지':''}</td><td>${m.churn?`<span class="tag end">재등록 불가 · ${esc(m.churn.reason)}</span>`:'<span class="tag warn">재등록 안 함</span>'}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">만료된 회원이 없어요.</p>');return}
+  if(msub==='idle'){const today=key(new Date()),fd=d=>`${Number(d.slice(5,7))}/${Number(d.slice(8))}`,rows=idl.map(m=>({m,d:idleOf(m),r:remainOf(m)})).sort((a,b)=>b.d.days-a.d.days);
+    $('midleview').innerHTML=`<p class="muted" style="margin:4px 0 10px">남은 횟수가 있는데 마지막 수업 후 30일 넘게 수업이 없는 회원이에요. 오래된 순서예요.</p>`+(rows.length?`<table class="ledger stack"><thead><tr><th>회원</th>${f?'':'<th>트레이너</th>'}<th class="n">미진행</th><th>마지막 수업</th><th class="n">잔여</th><th>다음 예약</th></tr></thead><tbody>${rows.map(({m,d,r})=>`<tr><td><b>${esc(m.name)}</b></td>${f?'':`<td>${esc(tName(m.tid))}</td>`}<td class="n"><span class="tag warn">${d.days}일</span></td><td>${d.last?fd(d.last):`<span class="muted">기록 없음 (${fd(d.ref)} 기준)</span>`}</td><td class="n">${r.remain}/${capOf(m)}</td><td>${d.next?fd(d.next):'<span class="muted">없음</span>'}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">30일 넘게 수업이 없는 회원이 없어요.</p>');return}
   $('msum').innerHTML+=(rk?`<span>이탈 주의<b>${rk}</b>명</span>`:'')+(ch?`<span>재등록 불가<b>${ch}</b>명</span>`:'');
   if(!showAll)list=list.filter(m=>remainOf(m).remain>0||latest.has(m.id)||inCart(m));
   const order={last:0,warn:1,soon:2,go:3,end:4};
@@ -438,8 +460,7 @@ function renderMembers(){
   $('unreg').innerHTML=un.length?`<h3>회원권과 연결되지 않은 수업</h3><p class="muted" style="margin:0 0 8px">스케줄에는 있지만 정산에 금액이 잡히지 않는 수업이에요. 이름이 회원권과 똑같은지 확인하거나 회원권을 등록해 주세요.</p><table class="ledger stack"><thead><tr><th>이름</th><th>트레이너</th><th class="n">지난 수업</th><th>이유</th></tr></thead><tbody>`+un.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(tName(u.tid))}</td><td class="n">${u.n}회</td><td><span class="tag warn">${esc(u.reason)}</span></td></tr>`).join('')+'</tbody></table>':'';
 }
 
-function payDetail(p){const c=compute(),left=b=>{if(!b.mem)return null;const g=(c.groups[b.mem.tid+'|'+b.mem.name]||[]).filter(m=>!m.xfer&&!m.refund),r=m=>Math.max(0,capOf(m)-c.stat[m.id].used);let act=g.filter(m=>r(m)>0);if(!act.length)act=[g[g.length-1]||b.mem];   // 남은 회원권 기준 (다 쓴 이전 회원권은 빼요)
-    return act.reduce((a,m)=>a+r(m),0)+'/'+act.reduce((a,m)=>a+capOf(m),0)};
+function payDetail(p){const c=compute(),left=b=>{if(!b.mem)return null;const m=b.mem;return Math.max(0,capOf(m)-c.stat[m.id].used)+'/'+capOf(m)};   // 그 회원권(계약) 기준
   const sh=p.rateSrc==='mine'||p.rateSrc==='center',pf=b=>b.fx?b.n*p.pkgRate:b.mem?Math.round(b.unit*b.n*p.rate/100):0;   // 비율을 직접 넣었을 때만 회원별 정산금을 보여줘요
   return p.by.length?`<table class="ledger stack"><thead><tr><th>회원</th><th class="n">1회 단가</th><th class="n">진행 횟수</th><th class="n">잔여 횟수</th>${sh?`<th class="n">정산금 <small class="muted">(${p.rate}%)</small></th>`:''}</tr></thead><tbody>${p.by.map(b=>{const l=left(b);return `<tr><td>${esc(b.name)}</td><td class="n">${b.fx?'패키지':b.mem?won(b.unit):'<span class="muted">-</span>'}</td><td class="n">${b.n}회</td><td class="n">${l==null?'<span class="muted">-</span>':l}</td>${sh?`<td class="n">${b.fx?`<small class="muted">${b.n}회 × ${won(p.pkgRate)}</small> `:''}${won(pf(b))}</td>`:''}</tr>`}).join('')}</tbody>${sh?`<tfoot><tr><td>합계</td><td></td><td class="n">${p.by.reduce((a,b)=>a+b.n,0)}회</td><td></td><td class="n">${won(p.by.reduce((a,b)=>a+pf(b),0))}</td></tr></tfoot>`:''}</table>${sh?'':'<p class="muted" style="margin:6px 0 0;font-size:13px">위에서 "내 비율"을 넣으면 회원별 정산금이 같이 보여요.</p>'}`:'<p class="muted">이 달 진행한 수업이 없어요.</p>'}
 function goalCell(tid){const g=goalsFor(tid,payYm);if(!g.classes&&!g.sales)return '<span class="muted">목표 없음</span>';const pr=goalProgress(tid,payYm);
@@ -1096,6 +1117,10 @@ $('pay').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   if(b.id==='linkbtn'){const tid=$('linksel').value;if(!tid||!uid)return;if(!isAdmin){claimTrainer(tid);return}const data={...(pays[uid]||{}),tid,sales:(pays[uid]&&pays[uid].sales)||{}};pays[uid]=data;writeDoc('pay/'+uid,data);changed()}
 });
 
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-msub]');if(!b)return;msub=b.dataset.msub;render()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-mview]');if(!b)return;const v=b.dataset.mview;$('mfilter').value='';mfTouched=true;mAllList=v==='list';msub=v==='idle'||v==='exp'?v:'all';render()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-mlistall]');if(!b)return;mAllList=true;render()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-mtr]');if(!b)return;mAllList=false;$('mfilter').innerHTML+=`<option value="${esc(b.dataset.mtr)}"></option>`;$('mfilter').value=b.dataset.mtr;mfTouched=true;render()});
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#tc-go');if(!b||(!canWrite&&!isAdmin))return;const tid=b.dataset.tid,rv=$('tc-rate').value;
   if(rv===''){$('tc-rate').focus();toast('내 비율(%)을 넣어 주세요');return}
   const sv=$('tc-sales').value,ov={rate:Math.min(100,Math.max(0,num(rv))),sup:Math.max(0,Math.round(num($('tc-sup').value))),sales:sv===''?null:Math.max(0,fromMan(sv))||null};tcOv[tid+'|'+payYm]=ov;
