@@ -105,6 +105,7 @@ function curOf(m){const c=compute(),g=c.groups[m.tid+'|'+m.name]||[];if(g.length
 function remainOf(m){const s=compute().stat[m.id]||{used:0,booked:0};return {...s,remain:capOf(m)-s.used}}
 function latestFor(tid,name){const g=compute().groups[tid+'|'+name]||[];return g[g.length-1]}
 
+function bonusFor(sales){if(sales==null||sales==='')return 0;const tiers=[...(policy.tiers||[])].filter(t=>t&&num(t.min)>=0&&num(t.rate)>0).sort((a,b)=>num(b.min)-num(a.min));const t=tiers.find(t=>num(sales)>=num(t.min));return t?Math.max(0,num(t.bonus)):0}
 function rateFor(sales){
   const tiers=[...(policy.tiers||[])].filter(t=>t&&num(t.min)>=0&&num(t.rate)>0).sort((a,b)=>num(b.min)-num(a.min));
   if(sales!=null&&sales!==''){const t=tiers.find(t=>num(sales)>=num(t.min));if(t)return num(t.rate)}
@@ -123,7 +124,7 @@ function payFor(tid,ym){
   plan.forEach(s=>{if(!s.pkg)return;if(s.pkg.kind==='fixed')planFixed+=pkr;else planRate+=unitOf(s.pkg)});
   const base=rateFor(sales),rr=rateOf(tid,base);const noRate=rr.rate==null,rate=noRate?0:rr.rate;
   const ov=pkgOverride(tid,ym),fixedEst=fixedPay;
-  return {n:list.length,classRev,rateRev,fixedPay,fixedEst,pkgSet:ov!=null,pkgRate:pkr,fixedN,by:(()=>{const v=Object.values(by),tot={};v.forEach(x=>tot[x.pn]=(tot[x.pn]||0)+x.amt);return v.sort((a,b)=>tot[b.pn]-tot[a.pn]||a.pn.localeCompare(b.pn)||a.ord-b.ord)})(),unpaid,newSales,sales,salesManual,planN:plan.length,planRate,planFixed,rate,rateSrc:rr.src,baseRate:base,noRate,sup:supFor(tid,ym),pay:rateRev*rate/100+fixedPay+supFor(tid,ym)};
+  return {n:list.length,classRev,rateRev,fixedPay,fixedEst,pkgSet:ov!=null,pkgRate:pkr,fixedN,by:(()=>{const v=Object.values(by),tot={};v.forEach(x=>tot[x.pn]=(tot[x.pn]||0)+x.amt);return v.sort((a,b)=>tot[b.pn]-tot[a.pn]||a.pn.localeCompare(b.pn)||a.ord-b.ord)})(),unpaid,newSales,sales,salesManual,planN:plan.length,planRate,planFixed,rate,rateSrc:rr.src,baseRate:base,noRate,sup:supFor(tid,ym),bonus:bonusFor(sales),pay:rateRev*rate/100+fixedPay+supFor(tid,ym)+bonusFor(sales)};
 }
 function linkOf(tid){return Object.entries(pays).find(([id,v])=>v.tid===tid&&!id.startsWith('t-')&&id!=='_rates')}
 let adminRates={},adminPkg={};
@@ -141,7 +142,7 @@ const srcLabel={center:'센터 지정',mine:'내가 설정',base:'매출 구간 
 function saveAdminRate(tid,val){const v=val===''?null:Math.min(100,Math.max(0,num(val)));const r={...adminRates};if(v==null)delete r[tid];else r[tid]=v;adminRates=r;writeDoc('pay/_rates',{rates:r,pkgRate:adminPkg});
   const l=linkOf(tid);if(l){const d={...l[1]};if(v==null)delete d.officialRate;else d.officialRate=v;pays[l[0]]=d;writeDoc('pay/'+l[0],d)}changed()}
 const tcOv={};   // 계산하기로 넣은 값 (원장님 미리보기는 저장하지 않고 화면에서만 계산)
-function applyOv(p,ov){const rate=ov.rate,sup=ov.sup,sales=ov.sales!=null?ov.sales:p.sales;return {...p,rate,noRate:false,rateSrc:'mine',sup,sales,salesManual:ov.sales,pay:p.rateRev*rate/100+p.fixedPay+sup}}
+function applyOv(p,ov){const rate=ov.rate,sup=ov.sup,sales=ov.sales!=null?ov.sales:p.sales,bonus=bonusFor(sales);return {...p,rate,noRate:false,rateSrc:'mine',sup,sales,salesManual:ov.sales,bonus,pay:p.rateRev*rate/100+p.fixedPay+sup+bonus}}
 function saveMyRate(val,tid){if(!uid)return;const v=val===''?null:Math.min(100,Math.max(0,num(val)));const d={...(pays[uid]||{}),...(tid?{tid}:{})};if(!d.tid)return;if(v==null)delete d.myRate;else d.myRate=v;pays[uid]=d;writeDoc('pay/'+uid,d);changed()}
 function salesLines(tid,ym){const out=[];
   Object.values(members).forEach(m=>{if(m.tid!==tid||m.legacy)return;const pym=m.start.slice(0,7),base=m.salesAmt!=null?num(m.salesAmt):m.total;
@@ -277,6 +278,8 @@ function salesFor(tid,ym){
 
 // ---------- routing ----------
 const VIEWS=['mine','board','pay'];
+let payMode='';
+(function(){const tp=document.getElementById('t-pay');if(tp&&!document.getElementById('t-rates')){const a=document.createElement('a');a.className='tab';a.href='#rates';a.id='t-rates';a.hidden=true;a.textContent='비율 구간';tp.after(a)}})();
 const isNarrow=()=>matchMedia('(max-width:600px)').matches;
 let claims={},pendingWho=null;
 const lockedTid=()=>{if(isAdmin||!uid)return null;const c=claims[uid];const t=c&&c.tid||(pays[uid]&&pays[uid].tid)||'';return cfg.trainers.some(x=>x.id===t)?t:null};
@@ -287,8 +290,8 @@ function claimTrainer(tid){if(!uid||!live||!canWrite)return;if(takenBy(tid)){toa
   me=tid;try{localStorage.setItem('pt-me',me)}catch(_){}pendingWho=null;render();toast(`${tName(tid)}님으로 연결했어요`)}
 let asTrainer=false;const adminUI=()=>isAdmin&&!asTrainer;
 function route(){
-  let h=location.hash.slice(1);
-  if(h==='members'){view='mine';mode='members'}else{view=VIEWS.includes(h)?h:'mine';if(view==='mine'&&mode==='members')mode='week'}
+  let h=location.hash.slice(1);payMode=h==='rates'?'rates':'';
+  if(h==='rates'){view='pay'}else if(h==='members'){view='mine';mode='members'}else{view=VIEWS.includes(h)?h:'mine';if(view==='mine'&&mode==='members')mode='week'}
   render();
 }
 window.addEventListener('hashchange',route);
@@ -305,15 +308,15 @@ function render(){
   const A=adminUI();
   VIEWS.forEach(v=>{$('v-'+v).hidden=v!==view});
   $('t-mine').classList.toggle('on',view==='mine'&&mode!=='members');$('t-members').classList.toggle('on',view==='mine'&&mode==='members');
-  $('t-board').classList.toggle('on',view==='board');$('t-pay').classList.toggle('on',view==='pay');
+  const PR=A&&payMode==='rates';$('t-board').classList.toggle('on',view==='board');$('t-pay').classList.toggle('on',view==='pay'&&!PR);if($('t-rates')){$('t-rates').hidden=!A;$('t-rates').classList.toggle('on',view==='pay'&&PR)}
   $('t-members').hidden=false;$('t-board').hidden=false;$('t-pay').textContent=A?'정산':isDesk?'센터 매출':'내 매출';$('t-mine').textContent=isDesk?'트레이너 일정':'내 일정';$('t-members').textContent=A?'전체 회원':isDesk?'회원':'내 회원';
   $('t-as').hidden=!isAdmin;$('t-as').textContent=asTrainer?'원장 화면으로':'트레이너 화면 보기';
   $('vmem').hidden=!A;const pickT=A||isDesk;$('mf-tid').closest('label').hidden=!pickT;$('mfilter').hidden=!pickT;if($('mfilter').previousElementSibling)$('mfilter').previousElementSibling.hidden=!pickT;
   $('v-members').hidden=!(view==='mine'&&mode==='members'&&(A||isDesk||cfg.trainers.some(t=>t.id===me)));
-  $('v-set').hidden=!(view==='pay'&&A);
+  $('v-set').hidden=!(view==='pay'&&PR);
   if(typeof updSelbar==='function')updSelbar();
   if(view==='board')renderBoard();else if(view==='mine'){renderMine();if(mode==='members')renderMembers()}else renderPay();
-  if(view==='pay'&&isAdmin)renderSetup();
+  if(view==='pay'&&PR)renderSetup();
   queueFit();
 }
 
@@ -463,13 +466,26 @@ function renderMembers(){
 function payDetail(p){const c=compute(),left=b=>{if(!b.mem)return null;const m=b.mem;return Math.max(0,capOf(m)-c.stat[m.id].used)+'/'+capOf(m)};   // 그 회원권(계약) 기준
   const sh=p.rateSrc==='mine'||p.rateSrc==='center',pf=b=>b.fx?b.n*p.pkgRate:b.mem?Math.round(b.unit*b.n*p.rate/100):0;   // 비율을 직접 넣었을 때만 회원별 정산금을 보여줘요
   return p.by.length?`<table class="ledger stack"><thead><tr><th>회원</th><th class="n">1회 단가</th><th class="n">진행 횟수</th><th class="n">잔여 횟수</th>${sh?`<th class="n">정산금 <small class="muted">(${p.rate}%)</small></th>`:''}</tr></thead><tbody>${p.by.map(b=>{const l=left(b);return `<tr><td>${esc(b.name)}</td><td class="n">${b.fx?'패키지':b.mem?won(b.unit):'<span class="muted">-</span>'}</td><td class="n">${b.n}회</td><td class="n">${l==null?'<span class="muted">-</span>':l}</td>${sh?`<td class="n">${b.fx?`<small class="muted">${b.n}회 × ${won(p.pkgRate)}</small> `:''}${won(pf(b))}</td>`:''}</tr>`}).join('')}</tbody>${sh?`<tfoot><tr><td>합계</td><td></td><td class="n">${p.by.reduce((a,b)=>a+b.n,0)}회</td><td></td><td class="n">${won(p.by.reduce((a,b)=>a+pf(b),0))}</td></tr></tfoot>`:''}</table>${sh?'':'<p class="muted" style="margin:6px 0 0;font-size:13px">위에서 "내 비율"을 넣으면 회원별 정산금이 같이 보여요.</p>'}`:'<p class="muted">이 달 진행한 수업이 없어요.</p>'}
-function goalCell(tid){const g=goalsFor(tid,payYm);if(!g.classes&&!g.sales)return '<span class="muted">목표 없음</span>';const pr=goalProgress(tid,payYm);
-  return [g.classes?`수업 ${Math.round(pr.done/g.classes*100)}%`:'',g.sales?`매출 ${Math.round(pr.sales/g.sales*100)}%`:''].filter(Boolean).join('<br>')}
+function goalCell(tid){const g=goalsFor(tid,payYm);if(!g.sales)return '<span class="muted">목표 없음</span>';const pr=goalProgress(tid,payYm),m=v=>Math.round(num(v)/10000).toLocaleString('ko-KR');
+  return `<b>${m(pr.sales)}</b><span class="muted">/${m(g.sales)}만원</span>`}
 function rateNote(){const t=(policy.tiers||[]).filter(x=>num(x.rate)>0).sort((a,b)=>num(a.min)-num(b.min));
-  return t.length?'매출 구간: '+t.map(x=>`${manwon(x.min)} 이상 ${num(x.rate)}%`).join(' · ')+(num(policy.base)?` · 그 밖 ${num(policy.base)}%`:''):num(policy.base)?`기본 수업료 비율 ${num(policy.base)}%`:''}
+  return t.length?'매출 구간: '+t.map(x=>`${manwon(x.min)} 이상 ${num(x.rate)}%${num(x.bonus)?` (+보너스 ${won(x.bonus)})`:''}`).join(' · ')+(num(policy.base)?` · 그 밖 ${num(policy.base)}%`:''):num(policy.base)?`기본 수업료 비율 ${num(policy.base)}%`:''}
 function renderPay(){
   $('plbl').textContent=ymLabel(payYm);
-  const el=$('pay');
+  const el=$('pay');{const br=$('v-pay').querySelector('.bar');if(br)br.hidden=payMode==='rates'&&adminUI()}
+  if(payMode==='rates'&&adminUI()){const dis=canWrite?'':'disabled',ts=[...(policy.tiers||[])].filter(x=>x&&num(x.rate)>0).sort((a,b)=>num(a.min)-num(b.min)),bs=num(policy.base);
+    el.innerHTML=`<h2 style="margin:4px 0 6px">수업료 비율 구간</h2><p class="muted" style="margin:0 0 14px">트레이너 월 매출에 따라 수업료 비율이 자동으로 바뀌고, 보너스가 있는 구간에 도달하면 정산금에 더해져요. 정산 탭 "적용 비율" 칸에 숫자를 넣은 트레이너는 구간 대신 그 비율로 계산돼요 (보너스는 매출 구간대로 받아요).</p>
+    <div class="tiers" id="tiers">
+      <label class="chk"><input type="checkbox" id="pvat" ${policy.vat!==false?'checked':''} ${dis}> 결제 금액에서 부가세 10%를 빼고 매출·1회 단가를 계산 (132만 원 결제 → 매출 120만 원)</label>
+      <div class="tr2"><span>패키지 1회 판매가 (부가세 포함)</span><input type="number" min="0" step="1000" id="ppkgprice" value="${esc(pkgPrice())}" ${dis} style="width:8em"><span>원 (패키지 등록 시 횟수 × 이 금액이 결제 금액으로 자동 입력돼요)</span></div>
+      <div class="tr2"><span>패키지 1회 수업료 기본</span><input type="number" min="0" step="1000" id="ppkg" value="${esc(pkgBase())}" ${dis} style="width:8em"><span>원 (매출 구간을 못 채운 달에는 위 표에서 트레이너별로 낮춰 넣으세요)</span></div>
+      <div class="tr2"><span>기본 비율</span><input type="number" min="0" max="100" class="pct" id="pbase" value="${num(policy.base)?esc(num(policy.base)):''}" placeholder="없음" ${dis}><span>%</span></div>
+      ${(policy.tiers||[]).map((x,i)=>`<div class="tr2">월 매출<input type="number" min="0" step="100000" data-tmin="${i}" value="${esc(num(x.min))}" ${dis}>원 이상이면<input type="number" min="0" max="100" data-trate="${i}" value="${esc(num(x.rate))}" style="width:5em" ${dis}>% · 보너스<input type="number" min="0" step="10000" data-tbonus="${i}" value="${num(x.bonus)||''}" placeholder="0" style="width:8em" ${dis}>원<button class="b sm dan" data-tdel="${i}" ${dis}>삭제</button></div>`).join('')}
+      <div><button class="b sm" id="tadd2" ${dis}>+ 구간 추가</button> <span class="muted" style="font-size:13px">보너스는 그 구간에 도달하면 정산금에 그대로 더해지는 금액이에요 (없으면 비워 두세요).</span></div>
+    </div>
+    <h3>지금 적용 중</h3><p style="margin:0">${esc(rateNote())||'아직 정한 비율이 없어요.'}</p>
+    ${ts.length?`<table class="ledger" style="margin-top:10px;max-width:560px"><thead><tr><th>월 매출</th><th class="n">비율</th><th class="n">보너스</th></tr></thead><tbody><tr><td>${won(0)} ~ ${won(num(ts[0].min)-1)}</td><td class="n">${bs?bs+'%':'<span class="muted">없음</span>'}</td><td class="n muted">-</td></tr>${ts.map((x,k)=>`<tr><td>${won(x.min)} ~ ${ts[k+1]?won(num(ts[k+1].min)-1):'이상'}</td><td class="n"><b>${num(x.rate)}%</b></td><td class="n">${num(x.bonus)?'<b>+'+won(x.bonus)+'</b>':'<span class="muted">-</span>'}</td></tr>`).join('')}</tbody></table>`:''}`;
+    return}
   if(!live||!uid){el.innerHTML='<p class="muted">로그인한 상태에서만 정산을 볼 수 있어요.</p>';return}
   if(adminUI()){
     const rows=cfg.trainers.map(t=>({t,p:payFor(t.id,payYm),l:linkOf(t.id)}));
@@ -477,19 +493,11 @@ function renderPay(){
     const dis=canWrite?'':'disabled';
     el.innerHTML=`${centerCard(canWrite)}${pkgPanel()}<div class="paytop"><div><span class="muted">${esc(ymLabel(payYm))} 전체 정산금</span><div class="big">${won(sum('pay'))}</div></div><span class="muted">진행 수업 ${sum('n')}회</span></div>
     <p class="muted" style="margin:0 0 10px">관리자 화면이에요. 트레이너는 자기 정산만 봐요. ${esc(rateNote())} 패키지 수업은 1회당 수업료(기본 ${won(pkgBase())})로 정산돼요. 매출 구간을 못 채운 트레이너는 "패키지 1회 수업료" 칸에 그 달 단가를 낮춰 넣으세요.</p>
-    <div class="scroll"><table class="ledger stack"><thead><tr><th>트레이너</th><th class="n">진행 수업</th><th class="n">신규 등록<br><small class="muted">${vatOn()?'부가세 제외':''}</small></th><th class="n">판매 수업</th><th class="n">월 매출</th><th class="n">추가 매출<br><small class="muted">원장님만</small></th><th class="n">적용 비율</th><th class="n">패키지 1회 수업료<br><small class="muted">비우면 기본값</small></th><th class="n">정산금</th><th class="n">목표 달성</th><th>계정</th></tr></thead><tbody>`+
-    rows.map(({t,p,l})=>`<tr><td><b>${esc(t.name)}</b></td><td class="n">${p.n}회${p.unpaid?` <span class="tag warn">미등록 ${p.unpaid}</span>`:''}</td><td class="n">${manwon(p.newSales)}</td><td class="n">${soldSessions(t.id,payYm).n}회</td><td class="n"><input type="number" min="0" inputmode="numeric" data-sales="${esc(t.id)}" value="${p.salesManual==null?'':esc(toMan(p.salesManual))}" placeholder="자동 ${esc(Math.round(p.newSales))}" step="10000" ${dis} aria-label="${esc(t.name)} 월 매출" style="width:8.5em"></td><td class="n"><input type="number" step="10000" inputmode="numeric" data-adj="${esc(t.id)}" value="${(adjs[payYm+'_'+t.id]||{}).amt||''}" placeholder="0" ${dis} aria-label="${esc(t.name)} 추가 매출" style="width:7.5em"></td><td class="n"><input type="number" class="pct" min="0" max="100" step="1" inputmode="numeric" data-rate="${esc(t.id)}" value="${okRate(adminRates[t.id])?esc(adminRates[t.id]):''}" placeholder="${p.baseRate||'없음'}" ${dis} aria-label="${esc(t.name)} 적용 비율" style="width:4.5em">%<br><small class="muted">${p.rateSrc==='center'?'개인 지정':p.noRate?'미설정':'구간 기준'}</small></td><td class="n"><input type="number" min="0" step="1000" inputmode="numeric" data-pkg="${esc(t.id)}" value="${p.pkgSet?esc(p.pkgRate):''}" placeholder="${esc(pkgBase())}" ${dis} aria-label="${esc(t.name)} 패키지 1회 수업료" style="width:7em"><br><small class="muted">${p.fixedN}회 × ${won(p.pkgRate)}${p.pkgSet?' (조정)':''}<br>= ${won(p.fixedPay)}</small></td><td class="n"><b>${won(p.pay)}</b>${p.noRate?'<br><span class="tag warn">비율 미설정</span>':''}${p.sup?`<br><small class="muted">영업 지원금 ${won(p.sup)} 포함</small>`:''}</td><td class="n">${goalCell(t.id)}</td><td>${l?'<span class="tag go">연결됨</span>':'<span class="tag end">미연결</span>'}</td></tr>`).join('')+
-    `</tbody><tfoot><tr><td>합계</td><td class="n">${sum('n')}회</td><td class="n">${manwon(sum('newSales'))}</td><td class="n">${rows.reduce((a,r)=>a+soldSessions(r.t.id,payYm).n,0)}회</td><td class="n">${manwon(sum('sales'))}</td><td></td><td></td><td class="n">${won(sum('fixedPay'))}</td><td class="n">${won(sum('pay'))}</td><td></td><td></td></tr></tfoot></table></div>
+    <div class="scroll"><table class="ledger stack"><thead><tr><th>트레이너</th><th class="n">판매 수업</th><th class="n">진행 수업</th><th class="n">신규 등록<br><small class="muted">${vatOn()?'부가세 제외':''}</small></th><th class="n">월 매출</th><th class="n">추가 매출<br><small class="muted">원장님만</small></th><th class="n">적용 비율</th><th class="n">패키지 1회 수업료<br><small class="muted">비우면 기본값</small></th><th class="n">영업 지원금<br><small class="muted">원장님만</small></th><th class="n">정산금</th><th class="n">목표 달성</th><th>계정</th></tr></thead><tbody>`+
+    rows.map(({t,p,l})=>`<tr><td><b>${esc(t.name)}</b></td><td class="n">${soldSessions(t.id,payYm).n}회</td><td class="n">${p.n}회${p.unpaid?` <span class="tag warn">미등록 ${p.unpaid}</span>`:''}</td><td class="n">${manwon(p.newSales)}</td><td class="n"><input type="number" min="0" inputmode="numeric" data-sales="${esc(t.id)}" value="${p.salesManual==null?'':esc(toMan(p.salesManual))}" placeholder="자동 ${esc(Math.round(p.newSales))}" step="10000" ${dis} aria-label="${esc(t.name)} 월 매출" style="width:8.5em"></td><td class="n"><input type="number" step="10000" inputmode="numeric" data-adj="${esc(t.id)}" value="${(adjs[payYm+'_'+t.id]||{}).amt||''}" placeholder="0" ${dis} aria-label="${esc(t.name)} 추가 매출" style="width:7.5em"></td><td class="n"><input type="number" class="pct" min="0" max="100" step="1" inputmode="numeric" data-rate="${esc(t.id)}" value="${okRate(adminRates[t.id])?esc(adminRates[t.id]):''}" placeholder="${p.baseRate||'없음'}" ${dis} aria-label="${esc(t.name)} 적용 비율" style="width:4.5em">%<br><small class="muted">${p.rateSrc==='center'?'개인 지정':p.noRate?'미설정':'구간 기준'}</small></td><td class="n"><input type="number" min="0" step="1000" inputmode="numeric" data-pkg="${esc(t.id)}" value="${p.pkgSet?esc(p.pkgRate):''}" placeholder="${esc(pkgBase())}" ${dis} aria-label="${esc(t.name)} 패키지 1회 수업료" style="width:7em"><br><small class="muted">${p.fixedN}회 × ${won(p.pkgRate)}${p.pkgSet?' (조정)':''}<br>= ${won(p.fixedPay)}</small></td><td class="n"><input type="number" min="0" step="10000" inputmode="numeric" data-sup="${esc(t.id)}" value="${p.sup||''}" placeholder="0" ${dis} aria-label="${esc(t.name)} 영업 지원금" style="width:7.5em"></td><td class="n"><b>${won(p.pay)}</b>${p.noRate?'<br><span class="tag warn">비율 미설정</span>':''}${p.bonus?`<br><small class="muted">구간 보너스 ${won(p.bonus)} 포함</small>`:''}${p.sup?`<br><small class="muted">영업 지원금 ${won(p.sup)} 포함</small>`:''}</td><td class="n">${goalCell(t.id)}</td><td>${l?'<span class="tag go">연결됨</span>':'<span class="tag end">미연결</span>'}</td></tr>`).join('')+
+    `</tbody><tfoot><tr><td>합계</td><td class="n">${rows.reduce((a,r)=>a+soldSessions(r.t.id,payYm).n,0)}회</td><td class="n">${sum('n')}회</td><td class="n">${manwon(sum('newSales'))}</td><td class="n">${manwon(sum('sales'))}</td><td></td><td></td><td class="n">${won(sum('fixedPay'))}</td><td class="n">${won(sum('sup'))}</td><td class="n">${won(sum('pay'))}</td><td></td><td></td></tr></tfoot></table></div>
     <h3>트레이너별 상세</h3><p class="muted" style="margin:0 0 6px">매출 내역의 "결제 인정액"을 고치면 그 트레이너 매출이 바로 바뀌어요. 원래 결제 금액으로 되돌리려면 같은 금액을 넣으세요.</p>${rows.map(({t,p})=>`<details data-dt="${esc(t.id)}"${openDet.has(t.id)?' open':''}><summary>${esc(t.name)} · ${p.n}회 · 매출 ${manwon(p.sales)} · 정산 ${won(p.pay)}</summary><h4 style="margin:10px 0 4px">매출 내역</h4>${salesList(t.id,true)}<h4 style="margin:14px 0 4px">판매 수업 내역 <span class="muted" style="font-weight:400">· 매출로 인정된 금액만큼만 세요</span></h4>${soldList(t.id)}<h4 style="margin:14px 0 4px">수업 내역</h4>${payDetail(p)}</details>`).join('')}
-    <h3>수업료 비율 기준</h3>
-    <div class="tiers" id="tiers">
-      <label class="chk"><input type="checkbox" id="pvat" ${policy.vat!==false?'checked':''} ${dis}> 결제 금액에서 부가세 10%를 빼고 매출·1회 단가를 계산 (132만 원 결제 → 매출 120만 원)</label>
-      <div class="tr2"><span>패키지 1회 판매가 (부가세 포함)</span><input type="number" min="0" step="1000" id="ppkgprice" value="${esc(pkgPrice())}" ${dis} style="width:8em"><span>원 (패키지 등록 시 횟수 × 이 금액이 결제 금액으로 자동 입력돼요)</span></div>
-      <div class="tr2"><span>패키지 1회 수업료 기본</span><input type="number" min="0" step="1000" id="ppkg" value="${esc(pkgBase())}" ${dis} style="width:8em"><span>원 (매출 구간을 못 채운 달에는 위 표에서 트레이너별로 낮춰 넣으세요)</span></div>
-      <div class="tr2"><span>기본 비율</span><input type="number" min="0" max="100" class="pct" id="pbase" value="${num(policy.base)?esc(num(policy.base)):''}" placeholder="없음" ${dis}><span>%</span></div>
-      ${(policy.tiers||[]).map((x,i)=>`<div class="tr2">월 매출<input type="number" min="0" step="100000" data-tmin="${i}" value="${esc(num(x.min))}" ${dis}>원 이상이면<input type="number" min="0" max="100" data-trate="${i}" value="${esc(num(x.rate))}" style="width:5em" ${dis}>%<button class="b sm dan" data-tdel="${i}" ${dis}>삭제</button></div>`).join('')}
-      <div><button class="b sm" id="tadd2" ${dis}>구간 추가</button></div>
-    </div>
+    <p style="margin:14px 0 0"><a href="#rates">수업료 비율 구간 · 보너스 바꾸기 →</a> <span class="muted">${esc(rateNote())}</span></p>
     <p class="muted">계정 연결: 트레이너가 자기 계정으로 이 페이지를 열고 "정산" 탭에서 자기 이름을 연결하면, 본인이 월 매출을 입력하고 자기 정산금만 볼 수 있어요.</p>`;
     return;
   }
@@ -499,7 +507,7 @@ function renderPay(){
   if(!t){el.innerHTML=`<div class="card"><b>내 계정을 트레이너 이름과 연결해 주세요</b><p class="muted" style="margin:0">한 번만 하면 돼요. 연결하면 내 정산금은 나와 관리자만 볼 수 있어요.</p><div class="grp"><select id="linksel"><option value="">이름 선택</option>${cfg.trainers.map(x=>`<option value="${esc(x.id)}"${x.id===me?' selected':''}>${esc(x.name)}</option>`).join('')}</select><button class="b pri" id="linkbtn">연결</button></div></div>`;return}
   let p=payFor(t.id,payYm);{const ov=tcOv[t.id+'|'+payYm];if(ov)p=applyOv(p,ov)}
   el.innerHTML=`<div class="payrow"><div class="card">
-    <div><span class="muted">${esc(t.name)} · ${esc(ymLabel(payYm))} 정산금</span><div class="big">${p.noRate?'<span style="font-size:22px">비율을 넣고 계산을 눌러 주세요</span>':won(p.pay)}</div><span class="muted">${p.noRate?'':p.fixedN||p.pkgSet?`일반 수업 ${won(p.rateRev)} × ${p.rate}% + 패키지 ${p.fixedN}회 × ${won(p.pkgRate)} = ${won(p.fixedPay)}`:`수업 ${won(p.rateRev)} × ${p.rate}%`}${p.sup&&!p.noRate?` + 영업 지원금 ${won(p.sup)}`:''}</span></div>
+    <div><span class="muted">${esc(t.name)} · ${esc(ymLabel(payYm))} 정산금</span><div class="big">${p.noRate?'<span style="font-size:22px">비율을 넣고 계산을 눌러 주세요</span>':won(p.pay)}</div><span class="muted">${p.noRate?'':p.fixedN||p.pkgSet?`일반 수업 ${won(p.rateRev)} × ${p.rate}% + 패키지 ${p.fixedN}회 × ${won(p.pkgRate)} = ${won(p.fixedPay)}`:`수업 ${won(p.rateRev)} × ${p.rate}%`}${p.sup&&!p.noRate?` + 영업 지원금 ${won(p.sup)}`:''}${p.bonus&&!p.noRate?` + 구간 보너스 ${won(p.bonus)}`:''}</span></div>
     <div class="kv"><div><span>진행 수업</span><b>${p.n}회</b></div><div><span>이번 달 매출${p.salesManual!=null?' (직접 입력)':' (자동)'}</span><b>${manwon(p.sales)}</b></div><div><span>이번 달 판매 수업</span><b>${(()=>{const so=soldSessions(t.id,payYm);return so.n+'회'+(so.k?` <small class="muted">(${so.k}건)</small>`:'')})()}</b></div><div><span>적용 비율 (${srcLabel[p.rateSrc]})</span><b>${p.noRate?'-':p.rate+'%'}</b></div></div>
     <label style="display:grid;gap:4px"><span class="muted">내 비율 (%)</span><span class="grp"><input type="number" min="0" max="100" step="1" inputmode="numeric" id="tc-rate" value="${tcOv[t.id+'|'+payYm]?esc(tcOv[t.id+'|'+payYm].rate):okRate((pays[uid]||{}).myRate)?esc(pays[uid].myRate):''}" placeholder="예: 45" ${canWrite?'':'disabled'} style="width:7em">%</span></label>
     <div class="salesbox"><span class="muted">이번 달 매출은 이 달 결제일로 등록·재등록한 회원권이 자동으로 합쳐져요 (${manwon(p.newSales)}).</span>
@@ -540,9 +548,9 @@ function sidePanel(tid){const ym=payYm,mo=Number(ym.slice(5)),ots=otList(tid,ym)
   return `<div class="sidecol"><div class="card side"><div><b>${mo}월 OT · 체험</b> <span class="muted">${ots.length}건</span>${ots.length?`<table class="ledger mini"><tbody>${ots.map(x=>`<tr class="${x.done?'':'dim'}"><td>${f(x)} ${x.h}:${pad(x.min)}</td><td><b>${esc(x.name)}</b></td><td class="n"><span class="tag ${x.type==='ot'?'go':'pk'}">${x.type==='ot'?'OT':'체험'}</span>${x.done?'':' <small class="muted">예정</small>'}</td></tr>`).join('')}</tbody></table>`:'<p class="muted" style="margin:6px 0 0">이번 달 OT·체험이 없어요.</p>'}</div>
   <div><b>${mo}월 배정받은 패키지</b> <span class="muted">${pk.length}건 · ${pk.reduce((a,x)=>a+x.m.count,0)}회</span>${pk.length?`<table class="ledger mini"><tbody>${pk.map(x=>`<tr><td>${f({d:x.m.start})}</td><td><b>${esc(x.m.name)}</b></td><td class="n">${x.m.count}회${x.on?' <span class="tag go">매출 적용</span>':''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted" style="margin:6px 0 0">이번 달 배정받은 패키지가 없어요.</p>'}</div></div>
   <div class="card side exp">${(()=>{const ex=expiredList(tid,ym);return `<div><b>${mo}월 만료 · 재등록 안 함</b> <span class="muted">${ex.length}명</span>${ex.length?`<table class="ledger mini"><tbody>${ex.map(x=>`<tr><td>${Number(x.d.slice(5,7))}/${Number(x.d.slice(8))}</td><td><b>${esc(x.m.name)}</b></td><td class="n">${x.m.count}회${x.m.churn?` <span class="tag end">재등록 불가</span>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted" style="margin:6px 0 0">이번 달 만료된 회원이 없어요.</p>'}</div>`})()}</div></div>`}
-function simCard(tid,p){if(p.noRate)return `<div class="card sim" id="simc"><b>이번 달 예상 정산</b><p class="muted" style="margin:0">위에서 내 비율을 넣고 계산하기를 누르면, 잡혀 있는 예약 ${p.planN}회까지 진행했을 때 금액이 나와요.</p></div>`;const rr=p.rateRev+p.planRate,fx=p.fixedPay+p.planFixed,pay=rr*p.rate/100+fx+p.sup;
+function simCard(tid,p){if(p.noRate)return `<div class="card sim" id="simc"><b>이번 달 예상 정산</b><p class="muted" style="margin:0">위에서 내 비율을 넣고 계산하기를 누르면, 잡혀 있는 예약 ${p.planN}회까지 진행했을 때 금액이 나와요.</p></div>`;const rr=p.rateRev+p.planRate,fx=p.fixedPay+p.planFixed,pay=rr*p.rate/100+fx+p.sup+(p.bonus||0);
   return `<div class="card sim" id="simc" data-tid="${esc(tid)}"><b>이번 달 예상 정산</b><p class="muted" style="margin:0">진행한 수업 <b>${p.n}회</b> + 잡혀 있는 예약 <b>${p.planN}회</b>를 모두 진행하면 · 위 비율 ${p.rate}% 기준</p>
-  <div class="simout"><div class="simrow"><span>예상 정산금</span><b class="big">${won(pay)}</b></div><p class="muted" style="margin:0">수업 ${won(rr)} × ${p.rate}%${fx?` + 패키지 ${won(fx)}`:''}${p.sup?` + 영업 지원금 ${won(p.sup)}`:''}</p></div></div>`}
+  <div class="simout"><div class="simrow"><span>예상 정산금</span><b class="big">${won(pay)}</b></div><p class="muted" style="margin:0">수업 ${won(rr)} × ${p.rate}%${fx?` + 패키지 ${won(fx)}`:''}${p.sup?` + 영업 지원금 ${won(p.sup)}`:''}${p.bonus?` + 구간 보너스 ${won(p.bonus)}`:''}</p></div></div>`}
 function simRun(){}
 document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#simc'))simRun();
   if(e.target.dataset&&e.target.dataset.rtext!=null)reconText=e.target.value;
@@ -1099,6 +1107,7 @@ $('pay').addEventListener('change',async e=>{
   if(t.id==='ppkgprice'){policy.pkgPrice=Math.max(0,Math.round(num(t.value)));Object.values(members).forEach(m=>{if(m._auto)m.total=Math.round(m.count*pkgPrice())});savePolicy()}
   if(t.id==='ppkg'){policy.pkgRate=Math.max(0,Math.round(num(t.value)));savePolicy()}
   if(t.id==='pbase'){policy.base=t.value===''?0:Math.min(100,Math.max(0,num(t.value)));savePolicy()}
+  if(t.dataset.tbonus!=null){const i=Number(t.dataset.tbonus),a=[...(policy.tiers||[])];a[i]={...a[i],bonus:Math.max(0,Math.round(num(t.value)))};policy.tiers=a;savePolicy()}
   if(t.dataset.tmin!=null||t.dataset.trate!=null){const i=Number(t.dataset.tmin??t.dataset.trate),a=[...(policy.tiers||[])];a[i]={...a[i],[t.dataset.tmin!=null?'min':'rate']:Math.max(0,t.dataset.tmin!=null?fromMan(t.value):num(t.value))};policy.tiers=a;savePolicy()}
 });
 $('pay').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
