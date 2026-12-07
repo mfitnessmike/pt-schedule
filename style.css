@@ -356,3 +356,4 @@ details#mfdet>summary{display:none}
   .pkl.stack tbody td:last-child{flex-basis:100%;font-size:12px}
   .pkl.stack tfoot tr{display:flex;gap:10px;flex-wrap:wrap}.pkl.stack tfoot td{padding:6px 0!important;display:inline}.pkl.stack tfoot td::before{display:none}
 }
+.typerow button{flex:1 1 0;min-width:0;padding:0 4px;white-space:nowrap;font-size:14px}

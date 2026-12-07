@@ -68,6 +68,8 @@
     if (!sb || !session) return Promise.resolve();
     if (kind === 'active' && Date.now() - lastTouch < 120000) return Promise.resolve();
     lastTouch = Date.now();
+    try { var dv = device(); } catch (_) { dv = ''; }
+    try { return Promise.resolve(sb.rpc('touch_seen', { kind: kind, device: dv })).then(function () {}, function () {}); } catch (_) { return Promise.resolve(); }
     return sb.rpc('touch_seen', { kind: kind, device: device() }).then(function () {}, function () {});
   }
   var watching = false;
@@ -152,7 +154,7 @@
   }
 
   async function afterLogin(resolve) {
-    touch('open');
+    setTimeout(function () { try { touch('open'); } catch (_) {} }, 0);
     profile = await loadProfile();
     if (!profile || profile.role === 'pending') {
       showScreen('<h2>승인 기다리는 중</h2><p>' + esc(session.user.email) + ' 계정으로 가입됐어요. 원장님이 승인하면 바로 쓸 수 있어요.</p><button class="pri" id="ptRe">승인됐는지 다시 확인</button><button id="ptOut">로그아웃</button>', function (n) {

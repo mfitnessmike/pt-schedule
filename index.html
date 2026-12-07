@@ -6,11 +6,15 @@
 <title>PT 일일 스케줄</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261207f">
+<link rel="stylesheet" href="style.css?v=20261207k">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>(function(){function show(t){var n=document.getElementById('note');if(n&&/불러오는 중/.test(n.textContent)){n.textContent=t;n.style.color='#c2410c'}}
+window.addEventListener('error',function(e){if(!e.message)return;show('오류가 났어요: '+e.message+' ('+String(e.filename||'').split('/').pop().split('?')[0]+' '+e.lineno+'줄) · 이 문구를 캡처해서 보내 주세요')});
+window.addEventListener('unhandledrejection',function(e){var r=e.reason;show('오류가 났어요: '+(r&&r.message||r)+' · 이 문구를 캡처해서 보내 주세요')});
+setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바일은 새로고침)를 눌러 보고, 그래도 같으면 이 화면을 캡처해서 보내 주세요.')},20000)})()</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="config.js?v=20261207f"></script>
-<script src="supabase-shim.js?v=20261207f"></script>
+<script src="config.js?v=20261207k"></script>
+<script src="supabase-shim.js?v=20261207k"></script>
 </head>
 <body>
 <section class="band"><div class="wrap">
@@ -104,8 +108,8 @@
 <dialog id="dlg"><form id="dform">
   <h3 id="dtitle"></h3><p id="dsub"></p>
   <div id="dtrw" hidden style="margin:0 0 12px"><p class="qlbl">담당 선생님</p><select id="dtr" style="width:100%" aria-label="담당 선생님"></select></div>
-  <div class="typerow" id="dtypes"><button type="button" data-ty="">PT 수업</button><button type="button" data-ty="svc">서비스</button><button type="button" data-ty="own">개인 일정</button></div>
-  <div class="typerow sub" id="dsub2" hidden><button type="button" data-ty="svc">서비스 수업</button><button type="button" data-ty="ot">OT</button></div>
+  <p class="qlbl" style="margin-top:0">수업 종류</p><div class="typerow" id="dtypes" role="radiogroup" aria-label="수업 종류"><button type="button" data-ty="">PT</button><button type="button" data-ty="ot">OT</button><button type="button" data-ty="trial">체험</button><button type="button" data-ty="svc">서비스</button><button type="button" data-ty="own">개인 일정</button></div>
+  <div class="typerow sub" id="dsub2" hidden></div>
   <p class="qlbl">시작 시간</p><div class="minrow" id="dmins"></div>
   <p class="qlbl" id="downl" hidden>무엇인가요?</p><div class="qchips" id="downs" hidden><button type="button" data-own="식사">식사</button><button type="button" data-own="데스크">데스크</button><button type="button" data-own="휴식">휴식</button><button type="button" data-own="상담">상담</button><button type="button" data-own="회의">회의</button><button type="button" data-own="개인 운동">개인 운동</button></div>
   <p class="qlbl" id="dqlbl" hidden>회원을 누르면 바로 저장돼요</p><div class="qchips" id="dchips"></div>
@@ -117,6 +121,6 @@
   <div class="dl" id="dbtns"></div>
 </form></dialog>
 
-<script src="app.js?v=20261207f"></script>
+<script src="app.js?v=20261207k"></script>
 </body>
 </html>

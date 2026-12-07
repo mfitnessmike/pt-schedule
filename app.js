@@ -35,7 +35,7 @@ const tName=tid=>(cfg.trainers.find(t=>t.id===tid)||{}).name||'(삭제된 트레
 function repAt(date,tid,hr){const wd=fromKey(date).getDay();return (reps[tid]||[]).find(r=>r.wd===wd&&r.hr===hr&&date>=r.from&&(!r.until||date<=r.until))}
 function cell(date,tid,hr){
   const d=docs[docId(date,tid)]||{},s=d.s||{},off=d.off||{},mn=d.mn||{},tt=d.t||{},r=repAt(date,tid,hr);
-  const ty=v=>v==='svc'||v==='own'||v==='ot'?v:'';
+  const ty=v=>v==='svc'||v==='own'||v==='ot'||v==='trial'?v:'';
   if(d.dayoff||(d.x&&d.x[hr]))return {name:'',kind:'blocked',rep:r,min:0,type:'',day:!!d.dayoff};
   const ns=(d.ns||{})[hr]==='c'?'c':'',ex2=ns&&(d.s2||{})[hr]?{name:String(d.s2[hr]),min:Math.max(0,Math.min(59,num((d.mn2||{})[hr])))}:null;
   if(s[hr])return {name:String(s[hr]),kind:'one',rep:r,min:Math.max(0,Math.min(59,num(mn[hr]))),type:ty(tt[hr]),ns,extra:ex2};
@@ -58,13 +58,13 @@ function compute(){
   const end=addDays(today,120);
   const groups={};
   Object.values(members).sort((a,b)=>a.start.localeCompare(b.start)||(a.created||0)-(b.created||0)).forEach(m=>{(groups[m.tid+'|'+m.name]=groups[m.tid+'|'+m.name]||[]).push(m)});
-  // 페이롤 기준값: 같은 회원(같은 트레이너·이름)의 회원권 전체에 걸쳐, 결제가 먼저인 회원권부터 다 쓴 걸로 맞춰요.
-  //   11/30 기준 남은 횟수 합계는 페이롤과 같고, 남은 횟수는 가장 최근 결제한 회원권에 남아요.
+  // 페이롤 기준값을 같은 회원(같은 트레이너·이름)의 회원권 전체에 맞춰요. 그 뒤 수업은 결제가 빠른 회원권부터 차감해요.
   const effB={};Object.values(groups).forEach(g=>{const bs=g.filter(m=>m.base);if(!bs.length)return;const at=bs.reduce((a,m)=>m.base.at>a?m.base.at:a,'');
     let rem=bs.reduce((a,m)=>a+Math.max(0,capOf(m)-num(m.base.used)),0);const B=g.filter(m=>m.start<=at),cu=B.find(m=>m.cur);
     if(cu){   // 원장·트레이너가 "진행 중"으로 지정한 회원권: 남은 횟수는 여기에, 그 전 회원권은 끝난 것, 그 뒤 회원권은 아직 시작 안 한 것
       const ci=B.indexOf(cu);[cu,...B.slice(0,ci).reverse()].forEach(m=>{const c=capOf(m),r=Math.min(c,rem);rem-=r;effB[m.id]={at,used:c-r}});B.slice(ci+1).forEach(m=>effB[m.id]={at,used:0})}
-    else for(let i=B.length-1;i>=0;i--){const m=B[i],c=capOf(m),r=Math.min(c,rem);rem-=r;effB[m.id]={at,used:c-r}}});
+    else{   // 지정이 없으면: 페이롤이 붙은 회원권은 그 숫자 그대로, 그보다 먼저 결제한 회원권은 끝난 것, 나중에 결제한 회원권은 아직 시작 안 한 것
+      const f=B.findIndex(m=>m.base);B.forEach((m,i)=>{effB[m.id]={at,used:m.base?Math.min(capOf(m),num(m.base.used)):i<f?capOf(m):0}})}});
   const stat={};Object.values(members).forEach(m=>stat[m.id]={used:Math.min(capOf(m),Math.max(0,num(m.prior)+(effB[m.id]?effB[m.id].used:0))),booked:0,svc:0});const svcKey={};
   const sessions={},unreg={},byKey={};
   cfg.trainers.forEach(t=>{
@@ -325,7 +325,7 @@ function renderBoard(){
     h+=`<tr class="${i%2?'alt':''}${isToday&&hr===nowH?' now':''}${ts.some(t=>cell(sel,t.id,hr).extra)?' tall':''}"><td class="h">${hr}:00</td>`;
     ts.forEach(t=>{const x=cell(sel,t.id,hr),s=pk[t.id+'|'+hr],nr=x.name?nearInfo(t.id,sel,hr):null;
       if(x.kind==='blocked'){h+=`<td class="c blk"><span class="offl">OFF</span></td>`;return}
-      h+=`<td class="c" style="--k:${okColor(t.color)}"${nr?` title="${nr.tip}"`:''}>${x.name?`<div class="evt bd${s&&!s.pkg&&!x.type?' unreg':''}${nr?' '+nr.cls:''}${x.type?' '+(x.type==='ot'?'svc ot':x.type):''}${x.ns?' ns'+x.ns:''}" style="--off:${x.min/60}"${x.min?' data-o':''}><span class="nm">${(x.min?`<span class="mm">:${pad(x.min)}</span>`:'')+(x.ns?`<span class="pn" title="No show (수업으로 차감)">${esc(x.name)}</span>`:esc(x.name))+(s&&s.pkg?cnSup(s.pkg):'')+(x.type==='own'?'':x.type==='svc'?svcTag(t.id,sel,hr):x.type==='ot'?'<span class="ttag">OT</span>':(s&&s.pkg&&s.pkg.kind==='fixed'?'<span class="ttag">패키지</span>':'<span class="pt">pt</span>'))+(x.kind==='rep'?'<span class="rp">↻</span>':'')+ordTag(t.id,sel,hr)+nsHtml(t.id,sel,hr,x)}</span></div>`:''}</td>`});
+      h+=`<td class="c" style="--k:${okColor(t.color)}"${nr?` title="${nr.tip}"`:''}>${x.name?`<div class="evt bd${s&&!s.pkg&&!x.type?' unreg':''}${nr?' '+nr.cls:''}${x.type?' '+(x.type==='ot'||x.type==='trial'?'svc '+x.type:x.type):''}${x.ns?' ns'+x.ns:''}" style="--off:${x.min/60}"${x.min?' data-o':''}><span class="nm">${(x.min?`<span class="mm">:${pad(x.min)}</span>`:'')+(x.ns?`<span class="pn" title="No show (수업으로 차감)">${esc(x.name)}</span>`:esc(x.name))+(s&&s.pkg?cnSup(s.pkg):'')+(x.type==='own'?'':x.type==='svc'?svcTag(t.id,sel,hr):x.type==='ot'?'<span class="ttag">OT</span>':x.type==='trial'?'<span class="ttag">체험</span>':(s&&s.pkg&&s.pkg.kind==='fixed'?'<span class="ttag">패키지</span>':'<span class="pt">pt</span>'))+(x.kind==='rep'?'<span class="rp">↻</span>':'')+ordTag(t.id,sel,hr)+nsHtml(t.id,sel,hr,x)}</span></div>`:''}</td>`});
     h+='</tr>'});
   const first=sel.slice(0,8)+'01';
   h+='</tbody><tfoot><tr><td class="h">TODAY</td>'+ts.map(t=>`<td>${count(t.id,sel,sel)}</td>`).join('');
@@ -373,9 +373,9 @@ function renderMine(){
     let h='<thead><tr><th class="h"></th>'+days.map(x=>{const y=fromKey(x),dof=!!(docs[docId(x,t.id)]||{}).dayoff;return `<th class="${x===today?'td':''}${canWrite?' dh':''}${dof?' dayoff':''}" data-day="${x}" title="${canWrite?(dof?'눌러서 OFF 해제':'눌러서 이 날 전체 OFF'):''}">${WD[y.getDay()]}<small>${y.getDate()}</small>${dof?'<span class="offb">OFF</span>':''}</th>`}).join('')+'</tr></thead><tbody>';
     HOURS.forEach(hr=>{h+=`<tr${days.some(x=>cell(x,t.id,hr).extra)?' class="tall"':''}><td class="h">${hr}:${pad(dm)}</td>`+days.map(x=>{const c=cell(x,t.id,hr);
       const nr=c.name?nearInfo(t.id,x,hr):null;
-      const cls=(c.kind==='one'?'fill':c.kind==='rep'?'rep':c.kind==='off'?'off':'')+(nr?' '+nr.cls:'')+(c.name&&c.type?' '+(c.type==='ot'?'svc ot':c.type):'');
+      const cls=(c.kind==='one'?'fill':c.kind==='rep'?'rep':c.kind==='off'?'off':'')+(nr?' '+nr.cls:'')+(c.name&&c.type?' '+(c.type==='ot'||c.type==='trial'?'svc '+c.type:c.type):'');
       const off=((c.name?c.min:(c.kind==='off'?num(c.rep.mn):0))-dm)/60;
-      const txt=c.name?(c.min!==dm?`<span class="mm">:${pad(c.min)}</span>`:'')+(c.ns?`<span class="pn" title="No show (수업으로 차감)">${esc(c.name)}</span>`:esc(c.name))+(()=>{const se=compute().byKey[t.id+'|'+x+'|'+hr];return se&&se.pkg?cnSup(se.pkg):''})()+(c.type==='svc'?svcTag(t.id,x,hr):c.type==='ot'?'<span class="ttag">OT</span>':'')+(c.kind==='rep'?'<span class="rp">↻</span>':'')+ordTag(t.id,x,hr)+nsHtml(t.id,x,hr,c):(c.kind==='off'?esc(c.rep.name):'');
+      const txt=c.name?(c.min!==dm?`<span class="mm">:${pad(c.min)}</span>`:'')+(c.ns?`<span class="pn" title="No show (수업으로 차감)">${esc(c.name)}</span>`:esc(c.name))+(()=>{const se=compute().byKey[t.id+'|'+x+'|'+hr];return se&&se.pkg?cnSup(se.pkg):''})()+(c.type==='svc'?svcTag(t.id,x,hr):c.type==='ot'?'<span class="ttag">OT</span>':c.type==='trial'?'<span class="ttag">체험</span>':'')+(c.kind==='rep'?'<span class="rp">↻</span>':'')+ordTag(t.id,x,hr)+nsHtml(t.id,x,hr,c):(c.kind==='off'?esc(c.rep.name):'');
       if(c.kind==='blocked')return `<td class="c blk${pick.has(x+'|'+hr)?' sel':''}" style="--k:${k}" data-d="${x}" data-h="${hr}" tabindex="0" role="button" aria-label="${x} ${hr}시 OFF">${c.day?'':'<span class="offl">OFF</span>'}</td>`;
       const nsl='';
       return `<td class="c${pick.has(x+'|'+hr)?' sel':''}" style="--k:${k}" data-d="${x}" data-h="${hr}" tabindex="0" role="button" aria-label="${x} ${hr}시${nr?' '+nr.tip:''}"${nr?` title="${nr.tip}"`:''}>${txt?`<div class="evt ${cls}${c.name&&c.ns?' ns'+c.ns:''}" style="--off:${off}"${off?' data-o':''}><span class="nm">${txt}</span>${nsl}</div>`:''}</td>`}).join('')+'</tr>'});
@@ -640,7 +640,7 @@ $('hlist').addEventListener('click',e=>{const b=e.target.closest('[data-hi]');if
 $('undobtn').onclick=undoLast;
 function mutDay(date,tid,fn){
   const id=docId(date,tid),cur=docs[id]||{};if(!replaying){if(!act)beginAction('',tid);if(!(id in act.days))act.days[id]={date,tid,before:snapDay(date,tid)}}const s={...(cur.s||{})},off={...(cur.off||{})},mn={...(cur.mn||{})},tm={...(cur.t||{})},ex={x:{...(cur.x||{})},dayoff:!!cur.dayoff,ns:{...(cur.ns||{})},s2:{...(cur.s2||{})},mn2:{...(cur.mn2||{})}};
-  fn(s,off,mn,tm,ex);Object.keys(ex.ns).forEach(k=>{if(ex.ns[k]!=='c')delete ex.ns[k]});Object.keys(ex.s2).forEach(k=>{if(!ex.ns[k]||!ex.s2[k])delete ex.s2[k]});Object.keys(ex.mn2).forEach(k=>{if(!ex.s2[k]||!num(ex.mn2[k]))delete ex.mn2[k]});Object.keys(ex.x).forEach(k=>{if(!ex.x[k])delete ex.x[k]});Object.keys(mn).forEach(k=>{if(!s[k]||!num(mn[k]))delete mn[k]});Object.keys(tm).forEach(k=>{if(!s[k]||(tm[k]!=='svc'&&tm[k]!=='own'&&tm[k]!=='ot'))delete tm[k]});const data={date,month:date.slice(0,7),tid,s,off,mn,t:tm,x:ex.x,dayoff:ex.dayoff,ns:ex.ns,s2:ex.s2,mn2:ex.mn2};
+  fn(s,off,mn,tm,ex);Object.keys(ex.ns).forEach(k=>{if(ex.ns[k]!=='c')delete ex.ns[k]});Object.keys(ex.s2).forEach(k=>{if(!ex.ns[k]||!ex.s2[k])delete ex.s2[k]});Object.keys(ex.mn2).forEach(k=>{if(!ex.s2[k]||!num(ex.mn2[k]))delete ex.mn2[k]});Object.keys(ex.x).forEach(k=>{if(!ex.x[k])delete ex.x[k]});Object.keys(mn).forEach(k=>{if(!s[k]||!num(mn[k]))delete mn[k]});Object.keys(tm).forEach(k=>{if(!s[k]||(tm[k]!=='svc'&&tm[k]!=='own'&&tm[k]!=='ot'&&tm[k]!=='trial'))delete tm[k]});const data={date,month:date.slice(0,7),tid,s,off,mn,t:tm,x:ex.x,dayoff:ex.dayoff,ns:ex.ns,s2:ex.s2,mn2:ex.mn2};
   docs[id]=data;changed();writeDoc('slots/'+id,data);
 }
 function saveReps(tid,list){if(!replaying){if(!act)beginAction('반복 수업 수정',tid);if(!(tid in act.reps))act.reps[tid]={tid,before:[...(reps[tid]||[])]}}reps[tid]=list;changed();writeDoc('repeats/'+tid,{items:list})}
@@ -667,7 +667,7 @@ function openCell(td){
   const date=td.dataset.d,hr=Number(td.dataset.h),c=cell(date,t.id,hr);
   if(c.kind==='blocked'){const lab=c.day?`${fmtD(date)} 하루 전체 OFF를 풀까요?`:`${fmtD(date)} ${hr}시 OFF를 풀까요?`;
     if(confirmOff(lab)){beginAction(`${fmtD(date)} ${c.day?'OFF 해제':hr+'시 OFF 해제'}`,t.id);mutDay(date,t.id,(s,off,mn,tm,ex)=>{if(c.day){ex.dayoff=false;ex.x={}}else delete ex.x[hr]});render();toast('OFF를 풀었어요',undoLast)}return}
-  editing={date,hr,tid:t.id,c,min:c.name?c.min:(c.kind==='off'&&c.rep?num(c.rep.mn):defMin()),type:c.name?c.type:(c.kind==='off'&&c.rep&&(c.rep.t==='svc'||c.rep.t==='own'||c.rep.t==='ot')?c.rep.t:'')};
+  editing={date,hr,tid:t.id,c,min:c.name?c.min:(c.kind==='off'&&c.rep?num(c.rep.mn):defMin()),type:c.name?c.type:(c.kind==='off'&&c.rep&&(c.rep.t==='svc'||c.rep.t==='own'||c.rep.t==='ot'||c.rep.t==='trial')?c.rep.t:'')};
   const y=fromKey(date);
   $('dtitle').textContent=`${y.getMonth()+1}월 ${y.getDate()}일 (${WD[y.getDay()]}) ${hr}:00`;
   $('dname').value=c.name||(c.kind==='off'?c.rep.name:'');
@@ -699,13 +699,12 @@ const closeDlg=()=>{try{$('dlg').close()}catch(_){$('dlg').removeAttribute('open
 const effTid=()=>editing&&!$('dtrw').hidden&&$('dtr').value?$('dtr').value:editing&&editing.tid;
 function showReg(){if(!editing)return;const v=$('dname').value.trim();$('dreg').hidden=!v||!!editing.type||!!latestFor(effTid(),v)}
 function renderType(){if(!editing)return;const ty=editing.type;
-  $('dtypes').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.ty===ty||(b.dataset.ty==='svc'&&ty==='ot')));
-  $('dsub2').hidden=!(ty==='svc'||ty==='ot');$('dsub2').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.ty===ty));
+  $('dtypes').querySelectorAll('button').forEach(b=>{const on=b.dataset.ty===ty;b.classList.toggle('on',on);b.setAttribute('aria-checked',on)});$('dsub2').hidden=true;
   const own=ty==='own';$('downl').hidden=!own;$('downs').hidden=!own;$('dchips').hidden=own;$('dqlbl').hidden=own||!$('dchips').children.length;
   $('dname').placeholder=own?'직접 쓰기 (예: 데스크 근무)':'회원 이름';$('dname').removeAttribute('list');if(!own)$('dname').setAttribute('list','mlist');
-  $('dhint').textContent=own?'개인 일정은 스케줄에만 표시되고 수업 수·정산에는 들어가지 않아요.':ty==='svc'?'서비스 수업은 회원권의 "서비스 횟수"에서만 차감돼요. 금액은 0원이라 수업 매출·정산·수업 수에는 들어가지 않아요.':ty==='ot'?'OT는 회원권에서 차감되지 않고 수업 수·정산에도 들어가지 않아요.':hintFor($('dname').value.trim(),editing.tid);
+  $('dhint').textContent=own?'개인 일정은 스케줄에만 표시되고 수업 수·정산에는 들어가지 않아요.':ty==='svc'?'서비스 수업은 회원권의 "서비스 횟수"에서만 차감돼요. 금액은 0원이라 수업 매출·정산·수업 수에는 들어가지 않아요.':ty==='ot'?'OT는 회원권에서 차감되지 않고 수업 수·정산에도 들어가지 않아요.':ty==='trial'?'체험 수업은 회원권에서 차감되지 않고 수업 수·정산에도 들어가지 않아요.':hintFor($('dname').value.trim(),editing.tid);
   showReg()}
-$('dtypes').addEventListener('click',e=>{const b=e.target.closest('[data-ty]');if(!b||!editing)return;if(b.dataset.ty==='svc'&&editing.type==='ot')return;editing.type=b.dataset.ty;renderType()});
+$('dtypes').addEventListener('click',e=>{const b=e.target.closest('[data-ty]');if(!b||!editing)return;editing.type=b.dataset.ty;renderType()});
 $('dsub2').addEventListener('click',e=>{const b=e.target.closest('[data-ty]');if(!b||!editing)return;editing.type=b.dataset.ty;renderType()});
 $('downs').addEventListener('click',e=>{const b=e.target.closest('[data-own]');if(!b||!editing)return;$('dname').value=b.dataset.own;const f=$('dform');if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true}))});
 $('dpkg').addEventListener('change',()=>{$('dtotal').hidden=$('dpkg').checked;if($('dpkg').checked)$('dtotal').value=''});
@@ -720,7 +719,7 @@ $('dname').addEventListener('input',()=>{if(!editing)return;const v=$('dname').v
 $('dtr').addEventListener('change',()=>{if(!editing)return;if(!editing.type)$('dhint').textContent=hintFor($('dname').value.trim(),effTid());showReg()});
 $('dform').addEventListener('submit',e=>{e.preventDefault();if(!editing)return;
   const {date,hr,min,type}=editing,v=$('dname').value.trim(),tid=effTid(),moved=tid!==editing.tid;let c=editing.c;
-  const tyl={svc:' [서비스]',ot:' [OT]',own:' [개인 일정]'}[type]||'';
+  const tyl={svc:' [서비스]',ot:' [OT]',trial:' [체험]',own:' [개인 일정]'}[type]||'';
   if(moved){const busy=(editing.batch||[{d:date,h:hr}]).find(x=>{const k=cell(x.d,tid,x.h);return k.name||k.kind==='blocked'});
     if(busy){const k=cell(busy.d,tid,busy.h);$('dhint').textContent=`${tName(tid)} 선생님은 ${fmtD(busy.d)} ${busy.h}시에 ${k.kind==='blocked'?'OFF예요':'이미 '+k.name+' 수업이 있어요'}. 다른 시간이나 선생님을 골라 주세요.`;return}
     c=cell(date,tid,hr)}
