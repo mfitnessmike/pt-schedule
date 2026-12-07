@@ -1,6 +1,6 @@
 // Supabase 연결 어댑터: 앱이 쓰던 claude.use('db') / claude.use('user')를 Supabase로 바꿔 줘요.
 (function () {
-  const C = window.APP_CONFIG || {};
+  const P = window.PT_CONFIG; const C = window.APP_CONFIG || (P ? { SUPABASE_URL: P.url, SUPABASE_ANON_KEY: P.anonKey } : {});
   const css = `
   #auth{position:fixed;inset:0;z-index:100;background:var(--bg,#fff);display:flex;align-items:center;justify-content:center;padding:20px}
   #auth .box{width:100%;max-width:360px;display:grid;gap:12px}
@@ -63,9 +63,9 @@
     if (!loaded[col]) loaded[col] = (async () => {
       const m = mapOf(col); let from = 0;
       for (;;) {
-        const { data, error } = await sb.from('docs').select('path,data').eq('col', col).range(from, from + 999);
+        const { data, error } = await sb.from('docs').select('id,data').eq('collection', col).range(from, from + 999);
         if (error) { loaded[col] = null; throw error; }
-        data.forEach(r => m.set(r.path, r)); if (data.length < 1000) break; from += 1000;
+        data.forEach(r => { const p = col + '/' + r.id; m.set(p, { path: p, data: r.data }); }); if (data.length < 1000) break; from += 1000;
       }
     })();
     return loaded[col];
@@ -74,9 +74,9 @@
     if (channel) return;
     channel = sb.channel('docs-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, pl => {
-        const r = pl.eventType === 'DELETE' ? pl.old : pl.new; if (!r || !r.path) return;
-        const col = colOf(r.path), m = mapOf(col);
-        if (pl.eventType === 'DELETE') m.delete(r.path); else m.set(r.path, { path: r.path, data: r.data });
+        const r = pl.eventType === 'DELETE' ? pl.old : pl.new; if (!r || !r.collection || r.id == null) return;
+        const col = r.collection, p = col + '/' + r.id, m = mapOf(col);
+        if (pl.eventType === 'DELETE') m.delete(p); else m.set(p, { path: p, data: r.data });
         emit(col);
       })
       .subscribe(status => {
@@ -107,12 +107,12 @@
       return {
         onSnapshot: (cb, err) => listen({ col, path, cb }, err),
         async set(data) {
-          const { error } = await sb.from('docs').upsert({ path, data, updated_by: session.user.id, updated_at: new Date().toISOString() });
+          const { error } = await sb.from('docs').upsert({ collection: col, id: idOf(path), data, updated_by: session.user.id, updated_at: new Date().toISOString() }, { onConflict: 'collection,id' });
           if (error) throw mapErr(error);
           mapOf(col).set(path, { path, data }); emit(col);
         },
         async delete() {
-          const { error } = await sb.from('docs').delete().eq('path', path);
+          const { error } = await sb.from('docs').delete().eq('collection', col).eq('id', idOf(path));
           if (error) throw mapErr(error);
           mapOf(col).delete(path); emit(col);
         }
@@ -185,7 +185,7 @@
       d.querySelector('#acl').onclick = () => d.close();
       d.querySelectorAll('[data-ok],[data-x]').forEach(b => b.onclick = async () => {
         const id = b.dataset.ok || b.dataset.x; b.disabled = true;
-        await sb.from('profiles').update({ approved: !!b.dataset.ok, role: 'trainer' }).eq('id', id); render();
+        const { error } = await sb.from('profiles').update({ role: b.dataset.ok ? 'trainer' : 'pending' }).eq('id', id); if (error) alert(error.message); render();
       });
     };
     d.innerHTML = '<p>불러오는 중…</p>'; if (!d.open) d.showModal(); render();
