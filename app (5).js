@@ -282,6 +282,18 @@ let payMode='';
 (function(){const tp=document.getElementById('t-pay');if(tp&&!document.getElementById('t-rates')){const a=document.createElement('a');a.className='tab';a.href='#rates';a.id='t-rates';a.hidden=true;a.textContent='비율 구간';tp.after(a)}})();
 const isNarrow=()=>matchMedia('(max-width:600px)').matches;
 let claims={},pendingWho=null;
+// ---- 월간 달력 근무 메모 (원장·센터 공용만 적기, 모두 보기) ----
+let calMemo={},cmDate=null;const canMemo=()=>live&&canWrite&&(isAdmin||isDesk);
+function saveCalMemo(date,text){const ym=date.slice(0,7),days={};Object.entries(calMemo).forEach(([d,v])=>{if(d.slice(0,7)===ym&&v)days[d]=v});
+  text=String(text||'').trim().slice(0,80);if(text)days[date]=text;else delete days[date];if(text)calMemo[date]=text;else delete calMemo[date];
+  if(Object.keys(days).length)writeDoc('schedules/memo-'+ym,{ym,days});else writeDoc('schedules/memo-'+ym,null,true);changed()}
+function openCalMemo(date){if(!canMemo())return;cmDate=date;let d=document.getElementById('cmdlg');
+  if(!d){d=document.createElement('dialog');d.id='cmdlg';d.innerHTML='<form id="cmform"><h3 style="margin:0 0 4px" id="cmtitle"></h3><p class="muted" style="margin:0 0 10px">이 날 근무 메모예요. 모든 선생님 달력에 같이 보여요.</p><input type="text" id="cmtext" maxlength="80" placeholder="예: 오후 한지숙/손유정" autocomplete="off" style="width:100%"><div class="dl" style="margin-top:12px"><button class="b dan" type="button" id="cmdel">지우기</button><button class="b" type="button" id="cmcancel">취소</button><button class="b pri" type="submit">저장</button></div></form>';document.body.appendChild(d);
+    const close=()=>{try{d.close()}catch(_){d.removeAttribute('open')}cmDate=null};
+    d.querySelector('#cmform').addEventListener('submit',e=>{e.preventDefault();if(cmDate)saveCalMemo(cmDate,d.querySelector('#cmtext').value);close();toast('근무 메모를 저장했어요')});
+    d.querySelector('#cmdel').onclick=()=>{if(cmDate)saveCalMemo(cmDate,'');close();toast('근무 메모를 지웠어요')};d.querySelector('#cmcancel').onclick=close}
+  const y=fromKey(date);d.querySelector('#cmtitle').textContent=`${y.getMonth()+1}월 ${y.getDate()}일 (${WD[y.getDay()]}) 근무 메모`;d.querySelector('#cmtext').value=calMemo[date]||'';
+  try{d.showModal()}catch(_){d.setAttribute('open','')}d.querySelector('#cmtext').focus()}
 const lockedTid=()=>{if(isAdmin||!uid)return null;const c=claims[uid];const t=c&&c.tid||(pays[uid]&&pays[uid].tid)||'';return cfg.trainers.some(x=>x.id===t)?t:null};
 const takenBy=tid=>{const e=Object.entries(claims).find(([u,c])=>c&&c.tid===tid&&u!==uid);return e?e[0]:null};
 function claimTrainer(tid){if(!uid||!live||!canWrite)return;if(takenBy(tid)){toast('이미 다른 계정이 쓰고 있는 이름이에요. 원장님께 말씀해 주세요.');return}
@@ -394,7 +406,7 @@ function renderMine(){
     for(let i=0;i<42;i++){const x=addDays(start,i);if(i>=35&&x.slice(0,7)!==sel.slice(0,7))break;
       const names=HOURS.map(hr=>cell(x,t.id,hr)).filter(c=>c.name&&!c.type).map(c=>c.name);
       const soon=HOURS.filter(hr=>cell(x,t.id,hr).name&&nearInfo(t.id,x,hr)).length;
-      h+=`<button class="dc${x.slice(0,7)!==sel.slice(0,7)?' out':''}${x===today?' td':''}" data-go="${x}" style="--k:${k}"><span class="dn">${fromKey(x).getDate()}</span>${soon?`<span class="soon">임박 ${soon}</span>`:''}${names.length?`<span class="cnt">${names.length}</span><span class="nm">${esc(names.slice(0,3).join(', '))}${names.length>3?' 외':''}</span>`:''}</button>`}
+      h+=`<button class="dc${x.slice(0,7)!==sel.slice(0,7)?' out':''}${x===today?' td':''}" data-go="${x}" style="--k:${k}"><span class="dtop"><span class="dn">${fromKey(x).getDate()}</span>${calMemo[x]?`<span class="cmemo"${canMemo()?` data-memo="${x}" role="button"`:''} title="${esc(calMemo[x])}${canMemo()?' · 눌러서 고치기':''}">${esc(calMemo[x])}</span>`:canMemo()?`<span class="cmadd" data-memo="${x}" role="button" title="근무 메모 적기" aria-label="${x} 근무 메모 적기">✎</span>`:''}</span>${soon?`<span class="soon">임박 ${soon}</span>`:''}${names.length?`<span class="cnt">${names.length}</span><span class="nm">${esc(names.slice(0,3).join(', '))}${names.length>3?' 외':''}</span>`:''}</button>`}
     $('cal').innerHTML=h;
   }
 }
@@ -506,14 +518,16 @@ function renderPay(){
   if(!t&&isAdmin){el.innerHTML='<p class="muted">미리보기: "내 일정"에서 트레이너를 고르면 그 트레이너가 보는 매출 화면이 여기 나와요.</p>';return}
   if(!t){el.innerHTML=`<div class="card"><b>내 계정을 트레이너 이름과 연결해 주세요</b><p class="muted" style="margin:0">한 번만 하면 돼요. 연결하면 내 정산금은 나와 관리자만 볼 수 있어요.</p><div class="grp"><select id="linksel"><option value="">이름 선택</option>${cfg.trainers.map(x=>`<option value="${esc(x.id)}"${x.id===me?' selected':''}>${esc(x.name)}</option>`).join('')}</select><button class="b pri" id="linkbtn">연결</button></div></div>`;return}
   let p=payFor(t.id,payYm);{const ov=tcOv[t.id+'|'+payYm];if(ov)p=applyOv(p,ov)}
+  const tcDone=!!tcOv[t.id+'|'+payYm]&&!p.noRate,so=soldSessions(t.id,payYm);
+  const tcBreak=`<div><span>수업 ${won(p.rateRev)} × ${p.rate}%</span><b>${won(p.rateRev*p.rate/100)}</b></div>${p.fixedN||p.pkgSet?`<div><span>패키지 ${p.fixedN}회 × ${won(p.pkgRate)}</span><b>${won(p.fixedPay)}</b></div>`:''}${p.bonus?`<div><span>구간 보너스</span><b>${won(p.bonus)}</b></div>`:''}${p.sup?`<div><span>영업 지원금</span><b>${won(p.sup)}</b></div>`:''}<div class="pdsum"><span>정산금</span><b>${won(p.pay)}</b></div>`;
   el.innerHTML=`<div class="payrow"><div class="card">
-    <div><span class="muted">${esc(t.name)} · ${esc(ymLabel(payYm))} 정산금</span><div class="big">${p.noRate?'<span style="font-size:22px">비율을 넣고 계산을 눌러 주세요</span>':won(p.pay)}</div><span class="muted">${p.noRate?'':p.fixedN||p.pkgSet?`일반 수업 ${won(p.rateRev)} × ${p.rate}% + 패키지 ${p.fixedN}회 × ${won(p.pkgRate)} = ${won(p.fixedPay)}`:`수업 ${won(p.rateRev)} × ${p.rate}%`}${p.sup&&!p.noRate?` + 영업 지원금 ${won(p.sup)}`:''}${p.bonus&&!p.noRate?` + 구간 보너스 ${won(p.bonus)}`:''}</span></div>
-    <div class="kv"><div><span>진행 수업</span><b>${p.n}회</b></div><div><span>이번 달 매출${p.salesManual!=null?' (직접 입력)':' (자동)'}</span><b>${manwon(p.sales)}</b></div><div><span>이번 달 판매 수업</span><b>${(()=>{const so=soldSessions(t.id,payYm);return so.n+'회'+(so.k?` <small class="muted">(${so.k}건)</small>`:'')})()}</b></div><div><span>적용 비율 (${srcLabel[p.rateSrc]})</span><b>${p.noRate?'-':p.rate+'%'}</b></div></div>
+    <div><span class="muted">${esc(t.name)} · ${esc(ymLabel(payYm))} 매출${p.salesManual!=null?' (직접 입력)':''}</span><div class="big">${won(p.sales)}</div></div>
+    <div class="kv"><div><span>진행 수업</span><b>${p.n}회</b></div><div><span>이번 달 판매 수업</span><b>${so.n}회${so.k?` <small class="muted">(${so.k}건)</small>`:''}</b></div><div><span>적용 비율 (${srcLabel[p.rateSrc]})</span><b>${p.noRate?'-':p.rate+'%'}</b></div></div>
     <label style="display:grid;gap:4px"><span class="muted">내 비율 (%)</span><span class="grp"><input type="number" min="0" max="100" step="1" inputmode="numeric" id="tc-rate" value="${tcOv[t.id+'|'+payYm]?esc(tcOv[t.id+'|'+payYm].rate):okRate((pays[uid]||{}).myRate)?esc(pays[uid].myRate):''}" placeholder="예: 45" ${canWrite?'':'disabled'} style="width:7em">%</span></label>
     <div class="salesbox"><span class="muted">이번 달 매출은 이 달 결제일로 등록·재등록한 회원권이 자동으로 합쳐져요 (${manwon(p.newSales)}).</span>
     <label style="display:grid;gap:4px;margin-top:6px"><span class="muted">다르게 잡아야 하면 직접 입력 (비우면 자동)</span><input type="number" min="0" inputmode="numeric" id="tc-sales" value="${p.salesManual==null?'':esc(toMan(p.salesManual))}" placeholder="자동 ${esc(Math.round(p.newSales))}" step="10000" ${canWrite?'':'disabled'} aria-label="이번 달 매출"></label></div>
     <label style="display:grid;gap:4px"><span class="muted">영업 지원금 (원)</span><input type="number" min="0" step="10000" inputmode="numeric" id="tc-sup" value="${p.sup||''}" placeholder="0" ${canWrite?'':'disabled'} aria-label="영업 지원금" style="max-width:14em"></label>
-    <div><button class="b pri" type="button" id="tc-go" data-tid="${esc(t.id)}" ${canWrite||isAdmin?'':'disabled'} style="min-width:9em">계산하기</button></div>
+    <div class="tcres"><button class="b pri" type="button" id="tc-go" data-tid="${esc(t.id)}" ${canWrite||isAdmin?'':'disabled'} style="min-width:9em">계산하기</button>${tcDone?`<span class="tcpay"><span class="muted">정산금</span> <b>${won(p.pay)}</b></span><span class="tcd"><button type="button" class="pdbtn" data-pdet>상세</button><div class="pdbox" hidden>${tcBreak}</div></span>`:''}</div>
     ${rateNote()?`<p class="muted" style="margin:0">${esc(rateNote())}</p>`:''}
   </div>${sidePanel(t.id)}</div>${simCard(t.id,p)}<h3>이번 달 매출 내역</h3>${salesList(t.id)}<h3>회원별 수업 내역</h3>${payDetail(p)}`;
   simRun();
@@ -951,7 +965,7 @@ window.addEventListener('pointermove',e=>{if(!qs||qs.on)return;const d=Math.hypo
 window.addEventListener('pointerup',()=>{if(!qs)return;clearTimeout(qs.timer);lockScroll(false);if(qs.on){suppressClick=true;setTimeout(()=>suppressClick=false,60)}qs=null},true);
 window.addEventListener('pointercancel',()=>{lockScroll(false);if(qs){clearTimeout(qs.timer);qs=null}});
 $('wk').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openCell(e.target.closest('td.c'))}});
-$('cal').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;sel=b.dataset.go;mode='week';render()});
+$('cal').addEventListener('click',e=>{const mm=e.target.closest('[data-memo]');if(mm){e.preventDefault();e.stopPropagation();openCalMemo(mm.dataset.memo);return}const b=e.target.closest('[data-go]');if(!b)return;sel=b.dataset.go;mode='week';render()});
 $('gsave').onclick=()=>{if(!canWrite)return;cfg.name=$('gin').value.trim();saveCfg()};
 $('tadd').onclick=()=>{if(!canWrite)return;const n=$('tnew').value.trim();if(!n)return;
   cfg.trainers=[...cfg.trainers,{id:'t'+rid().slice(0,6),name:n,color:COLORS[cfg.trainers.length%COLORS.length]}];$('tnew').value='';saveCfg()};
@@ -1157,6 +1171,7 @@ route();
   db.collection('repeats').onSnapshot(snap=>{const r={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};
     r[d.id]=(Array.isArray(v.items)?v.items:[]).filter(x=>x&&typeof x.id==='string'&&Number.isInteger(x.wd)&&Number.isInteger(x.hr)&&typeof x.name==='string'&&typeof x.from==='string')});reps=r;changed()},()=>{});
   db.collection('logs').where('date','>=',addDays(key(new Date()),-14)).onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};m[d.id]={date:v.date,entries:Array.isArray(v.entries)?v.entries.filter(x=>x&&typeof x.msg==='string'&&typeof x.at==='number'):[]}});logDocs=m;rebuildLogs()},()=>{});
+  db.collection('schedules').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists||!String(d.id).startsWith('memo-'))return;const v=d.data()||{};if(v.days&&typeof v.days==='object')Object.entries(v.days).forEach(([k,t])=>{if(/^\d{4}-\d{2}-\d{2}$/.test(k)&&typeof t==='string'&&t.trim())m[k]=t.slice(0,80)})});calMemo=m;changed()},()=>{});
   db.collection('notes').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(typeof v.text==='string'&&typeof v.name==='string')m[d.id]={tid:v.tid,name:v.name,text:v.text.slice(0,300),at:num(v.at)}});notes=m;changed()},()=>{});
   db.collection('members').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};
     if(typeof v.name==='string'&&typeof v.tid==='string'&&typeof v.start==='string'&&num(v.count)>0){const autoT=v.kind==='fixed'&&!(num(v.total)>0);m[d.id]={id:d.id,name:v.name.trim(),tid:v.tid,total:autoT?Math.round(Math.round(num(v.count))*pkgPrice()):Math.max(0,num(v.total)),...(autoT?{_auto:true}:{}),count:Math.round(num(v.count)),start:v.start,created:num(v.created),kind:v.kind==='fixed'?'fixed':'',fee:Math.max(0,num(v.fee)),svc:Math.max(0,Math.round(num(v.svc))),...(Math.round(num(v.prior))!==0?{prior:Math.round(num(v.prior))}:{}),...(v.legacy===true?{legacy:true}:{}),...(v.cur===true?{cur:true}:{}),...(v.base&&typeof v.base==='object'&&typeof v.base.at==='string'&&num(v.base.used)>=0?{base:{at:v.base.at,used:Math.round(num(v.base.used))}}:{}),noSales:v.noSales===true||(v.kind==='fixed'&&v.pkgSales!==true),...(v.kind==='fixed'&&v.pkgSales===true?{pkgSales:true}:{}),...(v.salesAmt!=null&&v.salesAmt!==''&&Number.isFinite(Number(v.salesAmt))?{salesAmt:Math.max(0,Math.round(num(v.salesAmt)))}:{}),...(v.pros&&typeof v.pros==='object'?{pros:{amt:Math.max(0,num(v.pros.amt)),cnt:Math.max(0,Math.round(num(v.pros.cnt))),ym:typeof v.pros.ym==='string'?v.pros.ym:key(new Date()).slice(0,7)}}:{}),
