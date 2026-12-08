@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PT 일일 스케줄</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20261208d">
+<style>/* 원장 정산 표: 한 화면에 */
+body:has(.padm) .wrap{max-width:1480px}
+.padm{font-size:14px}.padm th{padding:6px 5px;font-size:12px;line-height:1.25}.padm td{padding:6px 5px}
+.padm input{min-height:36px;padding:4px 7px;font-size:14px}.padm input.pct{width:3.6em!important}
+.padm td small{font-size:11.5px}.padm th small{font-size:11px;font-weight:400;color:var(--mut)!important}.padm td{vertical-align:middle}.padm td.unrc{position:relative}.padm .unr{position:absolute;right:5px;top:calc(50% + 9px);font-size:8px;letter-spacing:-.04em;line-height:1;color:var(--acc);opacity:.7;white-space:nowrap;font-weight:400}@media(min-width:1180px){.scroll:has(>.padm){overflow:visible}}.padm td.lnk{text-align:center}.padm .pdbtn{position:absolute;right:5px;top:calc(50% + 9px);border:0;background:none;padding:0;font:inherit;font-size:10px;line-height:1;color:var(--mut);text-decoration:underline;text-underline-offset:2px;cursor:pointer}.padm .pdbtn.on{color:var(--ink)}.padm .pdbox{position:absolute;right:0;top:calc(50% + 24px);z-index:20;min-width:230px;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:8px 10px;font-size:12.5px;text-align:left;white-space:nowrap}.padm .pdbox div{display:flex;justify-content:space-between;gap:14px;padding:3px 0}.padm .pdbox span{color:var(--mut)}.padm .pdbox .pdsum{border-top:1px solid var(--line);margin-top:4px;padding-top:6px}.padm .pdbox .pdsum span{color:var(--ink);font-weight:600}@media(max-width:600px){.padm .pdbtn{position:static;margin-left:8px;font-size:12px}.padm .pdbox{position:static;margin-top:6px;box-shadow:none}}.padm .ldot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle}.padm .ldot.on{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18),0 0 8px rgba(34,197,94,.7)}.padm .ldot.off{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.15),0 0 8px rgba(239,68,68,.6)}@media(max-width:600px){.padm .unr{position:static;margin-left:6px}}.padm .tag{padding:1px 7px;font-size:12px}
+/* 폰: 아래 탭 누르기 쉽게 */
+@media(max-width:600px){
+  .tabs{overflow:visible!important;z-index:50!important;padding-bottom:max(env(safe-area-inset-bottom),8px)!important;box-shadow:0 -2px 12px rgba(0,0,0,.08)}
+  .tab{min-height:60px!important;padding:0 2px!important;white-space:nowrap;-webkit-user-select:none;user-select:none;cursor:pointer}
+  .tab:active{background:var(--soft)}
+  body{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
+  .selbar{bottom:calc(92px + env(safe-area-inset-bottom))!important}
+  .toast{bottom:calc(104px + env(safe-area-inset-bottom))!important}
+}</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>(function(){function show(t){var n=document.getElementById('note');if(n&&/불러오는 중/.test(n.textContent)){n.textContent=t;n.style.color='#c2410c'}}
+window.addEventListener('error',function(e){if(!e.message)return;show('오류가 났어요: '+e.message+' ('+String(e.filename||'').split('/').pop().split('?')[0]+' '+e.lineno+'줄) · 이 문구를 캡처해서 보내 주세요')});
+window.addEventListener('unhandledrejection',function(e){var r=e.reason;show('오류가 났어요: '+(r&&r.message||r)+' · 이 문구를 캡처해서 보내 주세요')});
+setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바일은 새로고침)를 눌러 보고, 그래도 같으면 이 화면을 캡처해서 보내 주세요.')},20000)})()</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="config.js?v=20261208d"></script>
+<script src="supabase-shim.js?v=20261208d"></script>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <h1 id="gname">PT 일일 스케줄</h1>
+  <nav class="tabs"><a class="tab" href="#mine" id="t-mine">내 일정</a><a class="tab" href="#board" id="t-board" hidden>센터 현황</a><a class="tab" href="#members" id="t-members">내 회원</a><a class="tab" href="#pay" id="t-pay">내 매출</a><button class="tab" id="t-as" type="button" hidden style="margin-left:auto;border:0;background:none;cursor:pointer;font:inherit;font-size:14px">트레이너 화면 보기</button></nav>
+  <p class="note" id="note" style="margin-top:12px">불러오는 중…</p>
+
+  <div id="v-board">
+    <div class="bar"><div class="grp">
+      <span class="lbl" id="blbl" style="text-align:left;min-width:0"></span>
+      <button class="b" data-today>오늘</button><input type="date" id="bpick" aria-label="날짜 선택"><button class="b" data-hist>수정 이력</button>
+    </div></div>
+    <div class="chips" id="bchips"></div>
+    <div class="sheet"><table id="tbl"></table></div>
+    <div class="legend"><span><i class="nr"></i>재등록 임박 (숫자 = 회차/전체 횟수)</span><span><i class="ls"></i>마지막 수업</span><span>↻ 매주 반복 · 빨간 이름은 회원권 미등록 · TOTAL은 이번 달 누적</span></div>
+    <div id="renew"></div>
+  </div>
+
+  <div id="v-mine" hidden>
+    <div class="who" id="who" hidden></div>
+    <div class="bar" id="mbar">
+      <div class="grp"><select class="mesel" aria-label="내 이름"></select>
+        <button class="b" id="vw">주간</button><button class="b" id="vm">월간</button><button class="b" id="vmem">내 회원</button><button class="b" id="vsel" hidden aria-pressed="false">여러 개 선택</button><button class="b" id="undobtn" title="되돌리기 (Ctrl+Z)" disabled>↶ 되돌리기</button><button class="b" data-hist>수정 이력</button>
+        <select id="defmin" aria-label="기본 시작 분"><option value="0">정각 시작</option><option value="10">:10 시작</option><option value="20">:20 시작</option><option value="30">:30 시작</option><option value="40">:40 시작</option><option value="50">:50 시작</option></select></div>
+      <div class="grp" id="mnav"><button class="b" data-mv="-1" aria-label="이전">‹</button><span class="lbl" id="mlbl"></span><button class="b" data-mv="1" aria-label="다음">›</button><button class="b" data-today>오늘</button></div>
+    </div>
+    <div id="goals"></div>
+    <div class="sum" id="sum"></div>
+    <div id="mweek" class="sheet"><table id="wk"></table></div>
+    <div id="mmonth" hidden><div class="cal" id="cal"></div></div>
+    <div class="legend" id="legend"><span><i style="background:color-mix(in srgb,var(--k,#999) 55%,var(--bg))"></i>이 날 수업</span><span><i style="background:color-mix(in srgb,var(--k,#999) 30%,var(--bg))"></i>매주 반복 ↻</span><span><i class="nr"></i>재등록 임박</span><span><i class="ls"></i>마지막 수업</span><span><i class="sv"></i>서비스 (수업 수·정산 제외)</span><span><i class="ow"></i>개인 일정</span><span><i class="bk"></i>OFF (요일 머리를 누르면 하루 전체)</span><span class="muted">· 빈칸에서 끌면 여러 칸이 한 번에 선택돼요 (폰: 빈칸을 길게 누른 채 밀기). 선택한 수업은 끌어서 함께 옮기고, 아래 막대에서 OFF·삭제</span><span>칸을 누르면 넣기 · 꾹 눌러 끌면 옮기기</span></div>
+  </div>
+
+  <div id="v-members" hidden>
+    <div class="msubtabs" id="msubtabs" role="tablist"><button type="button" data-msub="all" role="tab">전체 회원</button><button type="button" data-msub="idle" role="tab">장기 미진행 회원 <b id="midlen">0</b></button><button type="button" data-msub="exp" role="tab">만료 회원 <b id="mexpn" class="gray">0</b></button></div>
+    <div id="mtrtabs" class="mtrtabs" hidden></div>
+    <div id="midleview" hidden></div>
+    <div id="mexpview" hidden></div>
+    <div id="mallview">
+    <details id="mfdet" open><summary id="mfsum">＋ 회원권 등록</summary>
+    <h2 id="mftitle" style="margin-top:4px">회원권 등록</h2>
+    <form class="mform" id="mform">
+      <label>회원 이름<input id="mf-name" required maxlength="20" autocomplete="off"></label>
+      <label>담당 트레이너<select id="mf-tid" required></select></label>
+      <label>수업 종류<select id="mf-kind"><option value="">일반 PT (내 매출)</option><option value="fixed">패키지 수업</option></select></label>
+      <label id="mf-totalw">결제 금액 (원)<input id="mf-total" type="number" min="0" step="any" required placeholder="예: 660000" inputmode="numeric"></label>
+      <label>횟수<input id="mf-count" type="number" min="1" step="1" required inputmode="numeric"></label>
+      <label>서비스 횟수 <small class="muted">(0원 · 서비스 수업으로 차감)</small><input id="mf-svc" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+      <label>사이트 사용 전 진행 횟수 <small class="muted">(기존 회원만 · 이미 한 수업)</small><input id="mf-prior" type="number" step="1" inputmode="numeric" placeholder="0"></label>
+      <label class="chk" id="mf-legw" style="align-self:end" title="12월 정식 시작 전 계약이에요. 어느 달 매출·판매 수업·정산에도 들어가지 않아요."><input type="checkbox" id="mf-legacy"> 기존 회원 (12월 이전 계약 · 매출 집계 안 함)</label>
+      <label class="chk" id="mf-nosw" style="align-self:end"><input type="checkbox" id="mf-nosales"> 내 매출에서 빼기 (양도·배정 등)</label>
+      <label class="chk" id="mf-pksw" hidden style="align-self:end"><input type="checkbox" id="mf-pkgsales"> 매출 적용 (내 매출에 넣기)</label>
+      <label id="mf-feew" hidden style="display:none"><input id="mf-fee" type="hidden"></label>
+      <label>결제일 (이 달 매출로 자동 집계)<input id="mf-start" type="date" required></label>
+      <div class="grp"><button class="b pri" id="mf-save" type="submit">등록</button><button class="b" id="mf-cancel" type="button" hidden>취소</button><button class="b dan" id="mf-del" type="button" hidden>이 회원권 삭제</button></div>
+    </form>
+    <p class="muted" id="mf-unit" style="margin:0 0 6px"></p>
+    </details>
+    <div id="mtrgrid" class="mtrgrid" hidden></div>
+    <div class="bar"><div class="grp"><input id="msearch" type="search" placeholder="회원 이름 검색" aria-label="회원 이름 검색" autocomplete="off"><span class="muted">트레이너</span><select id="mfilter" aria-label="트레이너 거르기"></select>
+      <label class="chk" style="margin:0"><input type="checkbox" id="mshowall"> 끝난 회원권도 보기</label><button class="b" id="mrem" type="button">✏️ 잔여 맞추기</button><button class="b pri" id="mremsave" type="button" hidden>변경 저장</button><button class="b" id="scart" type="button">📝 세일즈 대상<b id="scartn">0</b></button></div></div>
+    <p class="note" id="mremnote" hidden>회원별로 <b>지금 실제로 남은 횟수</b>를 잔여 칸에 넣고 <b>변경 저장</b>을 누르세요. 사이트에 기록 안 된 예전 수업 수는 자동으로 계산돼서 빠져요. 매출·정산 금액은 바뀌지 않아요.</p><div class="sum" id="msum"></div>
+    <div class="scroll"><table class="ledger stack" id="mtbl"></table></div>
+    <div id="unreg"></div>
+    </div>
+  </div>
+
+  <div id="v-pay" hidden>
+    <div class="bar"><div class="grp"><button class="b" data-pm="-1" aria-label="지난달">‹</button><span class="lbl" id="plbl"></span><button class="b" data-pm="1" aria-label="다음달">›</button></div></div>
+    <div id="pay"></div>
+  </div>
+</div></section>
+
+<section class="band" id="v-set" hidden><div class="wrap"><details id="setdet"><summary><b>센터 설정</b>&nbsp;<span class="muted">지점 이름 · 트레이너 추가/삭제</span></summary><div class="split" style="border:0;padding-top:12px">
+  <div>
+    <h2>지점 이름</h2>
+    <div class="add" style="margin:0"><input id="gin" maxlength="40" placeholder="예: FITNESS M 충정로점"><button class="b" id="gsave">저장</button></div>
+  </div>
+  <div>
+    <h2>트레이너</h2>
+    <div id="tlist"></div>
+    <div class="add"><input id="tnew" maxlength="12" placeholder="트레이너 이름"><button class="b pri" id="tadd">추가</button></div>
+  </div>
+</div></details></div></section>
+
+<datalist id="mlist"></datalist>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog id="ndlg"><form id="nform"><h3 style="margin:0 0 4px">비고</h3><p class="muted" id="nsub" style="margin:0 0 10px"></p>
+  <textarea id="ntext" maxlength="300" placeholder="예: 주 2회 선호, 하체 위주 진행 중, 다음 달 재등록 상담 예정"></textarea>
+  <p class="muted" style="font-size:13px;margin:6px 0 12px">연락처·주민번호 같은 개인정보는 적지 마세요. <span id="ncount"></span></p>
+  <div class="dl"><button class="b dan" id="ndel" type="button">지우기</button><button class="b" id="ncancel" type="button">취소</button><button class="b pri" type="submit">저장</button></div></form></dialog>
+<dialog id="sdlg"><h3 style="margin:0 0 4px" id="stitle"></h3><p class="muted" style="margin:0 0 10px">재등록을 권할 회원을 모아 두는 곳이에요. 금액·횟수는 예상치로 고쳐 쓰세요. 다음 달이 되면 새 목록으로 시작해요.</p>
+  <div id="sbody"></div><div class="ctot" id="stot"></div><div class="dl"><button class="b pri" type="button" id="sclose">닫기</button></div></dialog>
+<dialog id="xdlg"><form id="xform"><h3 style="margin:0 0 4px" id="xtitle"></h3><p class="muted" id="xsub" style="margin:0 0 12px"></p><div id="xbody" style="display:grid;gap:10px"></div>
+  <p class="muted" id="xprev" style="font-size:13px;margin:10px 0 12px"></p><div class="dl"><button class="b" id="xcancel" type="button">취소</button><button class="b pri" type="submit" id="xok"></button></div></form></dialog>
+<dialog id="hdlg"><h3 style="margin:0 0 4px">수정 이력</h3><p class="muted" id="hsub" style="margin:0 0 8px"></p><ul class="hlist" id="hlist"></ul><div class="dl" style="margin-top:12px"><button class="b" id="hclose" type="button">닫기</button></div></dialog>
+<div class="selbar" id="selbar" hidden><span id="selcount"></span><span class="muted" id="selhint">눌러서 칸 추가·빼기 · 선택한 수업을 끌면 함께 이동</span><button class="b pri" id="seladd" type="button" hidden>입력</button><button class="b" id="seloff" type="button">OFF</button><button class="b dan" id="seldel" type="button">삭제</button><button class="b" id="selclear" type="button" hidden>선택 해제</button><button class="b pri" id="seldone" type="button">완료</button></div>
+<dialog id="dlg"><form id="dform">
+  <h3 id="dtitle"></h3><p id="dsub"></p>
+  <div id="dtrw" hidden style="margin:0 0 12px"><p class="qlbl">담당 선생님</p><select id="dtr" style="width:100%" aria-label="담당 선생님"></select></div>
+  <p class="qlbl" style="margin-top:0">수업 종류</p><div class="typerow" id="dtypes" role="radiogroup" aria-label="수업 종류"><button type="button" data-ty="">PT</button><button type="button" data-ty="ot">OT</button><button type="button" data-ty="trial">체험</button><button type="button" data-ty="svc">서비스</button><button type="button" data-ty="own">개인 일정</button></div>
+  <div class="typerow sub" id="dsub2" hidden></div>
+  <p class="qlbl">시작 시간</p><div class="minrow" id="dmins"></div>
+  <p class="qlbl" id="downl" hidden>무엇인가요?</p><div class="qchips" id="downs" hidden><button type="button" data-own="식사">식사</button><button type="button" data-own="데스크">데스크</button><button type="button" data-own="휴식">휴식</button><button type="button" data-own="상담">상담</button><button type="button" data-own="회의">회의</button><button type="button" data-own="개인 운동">개인 운동</button></div>
+  <p class="qlbl" id="dqlbl" hidden>회원을 누르면 바로 저장돼요</p><div class="qchips" id="dchips"></div>
+  <input type="text" id="dname" maxlength="20" placeholder="회원 이름" autocomplete="off" list="mlist">
+  <p id="dhint" class="muted"></p>
+  <div class="dreg" id="dreg" hidden><p id="dregmsg" style="margin:0 0 6px;font-size:14px"><b>회원권이 등록되지 않은 회원이에요.</b><br><span class="muted">PT 수업은 회원권을 같이 입력해야 저장돼요. 결제 금액과 횟수를 넣어 주세요. (OT·체험·서비스는 회원권 없이 저장돼요)</span></p><div class="row2"><input type="number" id="dtotal" min="0" step="any" placeholder="결제 금액(원)" inputmode="numeric" aria-label="결제 금액"><input type="number" id="dcount" min="1" placeholder="횟수" inputmode="numeric" aria-label="횟수"></div>
+  <label class="chk" style="margin:8px 0 0"><input type="checkbox" id="dpkg"> 패키지 수업 (결제 금액 없이 횟수만)</label><input type="hidden" id="dfee"></div>
+  <label class="chk" id="drepw"><input type="checkbox" id="drep"> 매주 이 요일·시간에 반복</label>
+  <div class="dl" id="dbtns"></div>
+</form></dialog>
+
+<script src="app.js?v=20261208d"></script>
+</body>
+</html>
