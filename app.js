@@ -82,7 +82,7 @@ function compute(){
       const add=(nm,min,ns,suf)=>{const name=nm.trim(),done=k<today||(k===today&&hr<=nowH)||ns==='c';
       const g=groups[t.id+'|'+name]||[];
       const bc=g.filter(m=>effB[m.id]&&k<=effB[m.id].at&&m.start<=k),cu=null,bk=bc.length?bc[bc.length-1]:null;   // 기준일 이전 수업은 페이롤 누적에 이미 들어 있어요
-      const fr=m=>m.start<=k&&stat[m.id].used+stat[m.id].booked<capOf(m),ym=k.slice(0,7),rk=m=>(m.firstYm===ym?0:2)+(m.kind==='fixed'?0:1),pk=bk||g.filter(fr).sort((a,b)=>rk(a)-rk(b))[0];   /* 원장님이 그달 '먼저 이용'으로 고른 회원권 → 패키지 → 결제가 빠른 회원권 순 */   // 진행 중 지정 회원권 먼저, 그다음 결제가 빠른 회원권부터
+      const fr=m=>m.start<=k&&stat[m.id].used+stat[m.id].booked<capOf(m),ym=k.slice(0,7),rk=m=>(m.firstYm===ym?0:2)+(m.kind==='fixed'?0:1),pk=bk||g.filter(fr).sort((a,b)=>rk(a)-rk(b))[0]||(g.find(m=>m.start>k&&!m.refund&&!m.xfer&&stat[m.id].used+stat[m.id].booked<capOf(m)));   /* 남은 회원권이 없으면 나중에 등록한 회원권으로 (수업 먼저 하고 결제·등록이 늦은 경우) */   /* 원장님이 그달 '먼저 이용'으로 고른 회원권 → 패키지 → 결제가 빠른 회원권 순 */   // 진행 중 지정 회원권 먼저, 그다음 결제가 빠른 회원권부터
       let left=null;
       if(bk){left=capOf(bk)-stat[bk.id].used}
       else if(pk){left=capOf(pk)-(stat[pk.id].used+stat[pk.id].booked);done?stat[pk.id].used++:stat[pk.id].booked++;if(done&&k<=editAt())pre[pk.id]=(pre[pk.id]||0)+1}
