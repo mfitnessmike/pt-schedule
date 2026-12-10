@@ -380,3 +380,21 @@ details#mfdet>summary{display:none}
 tr.flash td{background:#fff4cc;transition:background .4s}
 .lk{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--mut);white-space:nowrap}.lk::before{content:'';width:9px;height:9px;border-radius:50%;background:#b8bcc4}.lk.on{color:#1a7f37;font-weight:600}.lk.on::before{background:#22c55e;box-shadow:0 0 0 3px color-mix(in srgb,#22c55e 22%,transparent)}
 .paysub{border-top:1px dashed var(--line);padding-top:10px}.paysub b{font-size:20px}
+.lk::before{background:#ef4444;box-shadow:0 0 0 3px color-mix(in srgb,#ef4444 20%,transparent)}.lk{color:#b91c1c;font-weight:600}.lk.on{color:#1a7f37}.lk.on::before{background:#22c55e;box-shadow:0 0 0 3px color-mix(in srgb,#22c55e 22%,transparent)}
+
+/* 원장 정산 표: 한 화면에 */
+body:has(.padm) .wrap{max-width:1480px}
+.padm{font-size:14px}.padm th{padding:6px 5px;font-size:12px;line-height:1.25}.padm td{padding:6px 5px}
+.padm input{min-height:36px;padding:4px 7px;font-size:14px}.padm input.pct{width:3.6em!important}
+.padm td small{font-size:11.5px}.padm th small{font-size:11px;font-weight:400;color:var(--mut)!important}.padm td{vertical-align:middle}.padm td.unrc{position:relative}.padm .unr{position:absolute;right:5px;top:calc(50% + 9px);font-size:8px;letter-spacing:-.04em;line-height:1;color:var(--acc);opacity:.7;white-space:nowrap;font-weight:400}@media(min-width:1180px){.scroll:has(>.padm){overflow:visible}}.padm td.lnk{text-align:center}.padm .pdbtn{position:absolute;right:5px;top:calc(50% + 9px);border:0;background:none;padding:0;font:inherit;font-size:10px;line-height:1;color:var(--mut);text-decoration:underline;text-underline-offset:2px;cursor:pointer}.padm .pdbtn.on{color:var(--ink)}.padm .pdbox{position:absolute;right:0;top:calc(50% + 24px);z-index:20;min-width:230px;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:8px 10px;font-size:12.5px;text-align:left;white-space:nowrap}.padm .pdbox div{display:flex;justify-content:space-between;gap:14px;padding:3px 0}.padm .pdbox span{color:var(--mut)}.padm .pdbox .pdsum{border-top:1px solid var(--line);margin-top:4px;padding-top:6px}.padm .pdbox .pdsum span{color:var(--ink);font-weight:600}@media(max-width:600px){.padm .pdbtn{position:static;margin-left:8px;font-size:12px}.padm .pdbox{position:static;margin-top:6px;box-shadow:none}}.padm .ldot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle}.padm .ldot.on{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18),0 0 8px rgba(34,197,94,.7)}.padm .ldot.off{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.15),0 0 8px rgba(239,68,68,.6)}@media(max-width:600px){.padm .unr{position:static;margin-left:6px}}.padm .tag{padding:1px 7px;font-size:12px}
+/* 폰: 아래 탭 누르기 쉽게 */
+@media(max-width:600px){
+  .tabs{overflow:visible!important;z-index:50!important;padding-bottom:max(env(safe-area-inset-bottom),8px)!important;box-shadow:0 -2px 12px rgba(0,0,0,.08)}
+  .tab{min-height:60px!important;padding:0 2px!important;white-space:nowrap;-webkit-user-select:none;user-select:none;cursor:pointer}
+  .tab:active{background:var(--soft)}
+  body{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
+  .selbar{bottom:calc(92px + env(safe-area-inset-bottom))!important}
+  .toast{bottom:calc(104px + env(safe-area-inset-bottom))!important}
+}
+.mlink{text-decoration-color:var(--mut);cursor:pointer}.mlink::after{content:" ›";color:var(--mut);font-weight:400}
+.tag.otok{background:#dcfce7;color:#15803d;border-color:#86efac}.tag.otfail{background:#fee2e2;color:#b91c1c;border-color:#fca5a5}

@@ -205,6 +205,17 @@
     var extra = !r.error;
     if (r.error) r = await sb.from('profiles').select('id,email,role,created_at').order('created_at');
     var list = r.data || [];
+    // 계정 ↔ 트레이너 이름 연결 (claims 우선, 없으면 pay)
+    var linked = {};
+    try {
+      var g = await sb.from('docs').select('data').eq('collection', 'gym').eq('id', 'config').maybeSingle();
+      var names = {}; ((g.data && g.data.data && g.data.data.trainers) || []).forEach(function (t) { if (t && t.id) names[t.id] = t.name; });
+      var lk = await sb.from('docs').select('collection,id,data').in('collection', ['claims', 'pay']);
+      (lk.data || []).forEach(function (row) {
+        var tid = row.data && row.data.tid; if (!tid || !names[tid]) return;
+        if (row.collection === 'claims' || !linked[row.id]) linked[row.id] = names[tid];
+      });
+    } catch (_) {}
     var lab = { admin: '원장 (모든 권한)', trainer: '트레이너', desk: '센터 공용', pending: '승인 대기' };
     tab = tab || 'acc';
     var old = document.getElementById('ptAcc'); if (old) old.remove();
@@ -212,12 +223,12 @@
     var body = '';
     if (tab === 'acc') {
       list.sort(function (a, b) { return (a.role === 'pending' ? 0 : 1) - (b.role === 'pending' ? 0 : 1) || String(b.last_seen || '').localeCompare(String(a.last_seen || '')); });
-      body = '<p>새로 가입한 사람은 "승인 대기"예요. 트레이너로 바꾸면 바로 쓸 수 있어요. 모르는 가입은 <b>승인 거절</b>을 누르면 가입 기록(이메일)까지 지워져요. 그만둔 사람은 "승인 대기"로 되돌리면 접근이 막혀요.</p>' +
+      body = '<p>이메일 아래 "연결:"은 그 계정이 고른 트레이너 이름이에요. 잘못 연결됐으면 정산 탭 아래 센터 설정에서 "연결 해제"를 누르세요. 새로 가입한 사람은 "승인 대기"예요. 트레이너로 바꾸면 바로 쓸 수 있어요. 모르는 가입은 <b>승인 거절</b>을 누르면 가입 기록(이메일)까지 지워져요. 그만둔 사람은 "승인 대기"로 되돌리면 접근이 막혀요.</p>' +
         (extra ? '' : '<p style="color:#c2410c">마지막 활동·로그인 이력·승인 거절을 쓰려면 supabase/update-accounts.sql 을 한 번 실행해 주세요.</p>') + '<ul>' +
         list.map(function (p) {
           var me = p.id === session.user.id, fresh = p.last_seen && Date.now() - new Date(p.last_seen).getTime() < 600000;
           var info = extra ? '<small>' + (fresh ? '<span class="on">● 접속 중</span>' : '마지막 활동 ' + ago(p.last_seen)) + (p.last_login ? ' · 로그인 ' + when(p.last_login) : '') + (p.role === 'pending' && p.created_at ? ' · 가입 ' + when(p.created_at) : '') + '</small>' : '';
-          return '<li><span class="em">' + esc(p.email) + (me ? ' <small>(나)</small>' : '') + info + '</span><span class="act">' +
+          return '<li><span class="em">' + esc(p.email) + (me ? ' <small>(나)</small>' : '') + '<small>' + (linked[p.id] ? '<b style="color:var(--ink,#15171b)">연결: ' + esc(linked[p.id]) + '</b>' : (p.role === 'trainer' ? '이름 미연결' : '')) + '</small>' + info + '</span><span class="act">' +
             (me ? '<span>' + lab[p.role] + '</span>' :
               '<select data-id="' + esc(p.id) + '" aria-label="' + esc(p.email) + ' 권한">' + ['pending', 'trainer', 'desk', 'admin'].map(function (k) { return '<option value="' + k + '"' + (k === p.role ? ' selected' : '') + '>' + lab[k] + '</option>'; }).join('') + '</select>' +
               (p.role === 'pending' && extra ? '<button type="button" class="rej" data-rej="' + esc(p.id) + '" data-em="' + esc(p.email) + '">승인 거절</button>' : '')) + '</span></li>';
