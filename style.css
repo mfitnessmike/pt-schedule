@@ -398,3 +398,15 @@ body:has(.padm) .wrap{max-width:1480px}
 }
 .mlink{text-decoration-color:var(--mut);cursor:pointer}.mlink::after{content:" ›";color:var(--mut);font-weight:400}
 .tag.otok{background:#dcfce7;color:#15803d;border-color:#86efac}.tag.otfail{background:#fee2e2;color:#b91c1c;border-color:#fca5a5}
+#tbl td.c.bed{cursor:pointer}#tbl td.c.bed:hover{box-shadow:inset 0 0 0 2px var(--ink)}#tbl td.c.bed:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+#bduty{margin:0 0 10px}.dutybar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px}.dutybar.red{border-color:#f3b4ad;background:#fff5f4}.dutybar .dtag{background:#e5484d;color:#fff;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:700}
+.dutybar.ed{display:grid;gap:10px}.dutybar .drow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.dchip input{position:absolute;opacity:0}.dchip span{display:inline-block;border:1.5px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;font-weight:600}.dchip input:checked+span{background:var(--k);border-color:var(--k)}.dchip input:focus-visible+span{outline:2px solid var(--ink)}
+#tbl th .dbadge{display:block;font-size:11px;font-weight:600;opacity:.85}#tbl th.doff{opacity:.45}.chips .chip.red{color:#d63b2f}.chips .chip.red.on{color:#fff;background:#d63b2f;border-color:#d63b2f}
+label.dchip{border:0!important;padding:0!important;background:none!important;min-height:0;display:inline-block;position:relative}
+#cal .wd.we{color:#d63b2f}#cal .dc.red .dn{color:#d63b2f}#cal .dc .hol{font-size:11px;color:#d63b2f;font-weight:600}
+#cal .dc .dwk{display:block;font-size:12px;font-weight:600;color:#b4380f;line-height:1.3;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cal .dc .dadd{display:inline-block;margin-top:4px;font-size:12px;font-weight:600;border:1px dashed #e8a49c;color:#b4380f;border-radius:6px;padding:1px 6px;cursor:pointer}#cal .dc .dadd:hover{background:#fff0ee}#cal .dc .dadd.sm{border-color:var(--line);color:var(--mut);opacity:.55}#cal .dc:hover .dadd.sm{opacity:1}
+.dutydlg{border:0;border-radius:14px;padding:0;max-width:min(560px,94vw);width:100%}.dutydlg::backdrop{background:rgba(0,0,0,.35)}.dutydlg .dutybar{border:0;margin:0;padding:18px}
+#cal .dc{position:relative}#cal .dc .dadd{align-self:flex-start;width:max-content;max-width:100%}
+#cal .dc .dadd.sm{position:absolute;top:6px;right:6px;margin:0;width:22px;height:22px;padding:0;border-radius:50%;display:grid;place-items:center;font-size:14px;line-height:1;border-style:solid}
+#cal .dc .dwk{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.dutydlg .dutybar.ed{display:grid;gap:10px}

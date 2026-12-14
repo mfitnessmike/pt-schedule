@@ -327,21 +327,37 @@ function render(){
   queueFit();
 }
 
+const bEdit=()=>false;   /* 센터 현황 칸 편집은 쓰지 않아요 (상단 근무 기입만) */
+// 주말·빨간날 근무 기입 (센터 현황 상단) — 원장·센터 공용 계정만 수정
+let duty={},dutyEd='';const dutyCan=()=>canWrite&&(adminUI()||isDesk);
+function dutyEditor(x){const d=duty[x]||{},y=fromKey(x);
+  return `<form method="dialog" class="dutybar ed"><b>${y.getMonth()+1}월 ${y.getDate()}일 (${WD[y.getDay()]}) 메모</b>
+    <textarea id="dnote" maxlength="120" rows="3" placeholder="예: 오전 혜진 / 하람" style="width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px">${esc(d.note||'')}</textarea>
+    <div class="drow" style="justify-content:flex-end">${d.note?'<button type="button" class="b sm dan" data-dclear style="margin-right:auto">지우기</button>':''}<button type="button" class="b" data-dcancel>취소</button><button type="button" class="b pri" data-dsave>저장</button></div></form>`}
+function dutyOpen(x){let dl=document.getElementById('dutydlg');if(!dl){dl=document.createElement('dialog');dl.id='dutydlg';dl.className='dutydlg';document.body.appendChild(dl)}dl.dataset.d=x;dl.innerHTML=dutyEditor(x);dl.showModal()}
+function dutySave(clear){const dl=$('dutydlg'),at=dl.dataset.d;if(clear){delete duty[at];writeDoc('duty/'+at,null,true)}else{const note=$('dnote').value.trim();if(!note){delete duty[at];writeDoc('duty/'+at,null,true)}else{const data={date:at,note};duty[at]=data;writeDoc('duty/'+at,data)}}
+  dl.close();render();toast(clear?'메모를 지웠어요':`${Number(at.slice(5,7))}/${Number(at.slice(8))} 메모를 저장했어요`)}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-dutyd]');if(!b||!dutyCan())return;e.preventDefault();e.stopPropagation();dutyOpen(b.dataset.dutyd)},true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#dutydlg [data-dsave],#dutydlg [data-dcancel],#dutydlg [data-dclear]');if(!b)return;
+  if(b.dataset.dsave!=null)dutySave(false);else if(b.dataset.dclear!=null)dutySave(true);else $('dutydlg').close()});
 function renderBoard(){
   const ts=cfg.trainers,d=fromKey(sel);
   $('blbl').textContent=`${d.getMonth()+1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;$('bpick').value=sel;
   const tdy=key(new Date()),wm=monday(sel);
-  $('bchips').innerHTML='<button class="chip" data-bw="-7" aria-label="지난주">‹</button>'+[0,1,2,3,4,5,6].map(i=>{const x=addDays(wm,i),y=fromKey(x);return `<button class="chip${x===sel?' on':''}${x===tdy?' td':''}" data-bd="${x}">${WD[y.getDay()]}<b>${y.getDate()}</b></button>`}).join('')+'<button class="chip" data-bw="7" aria-label="다음주">›</button>';
+  $('bchips').innerHTML='<button class="chip" data-bw="-7" aria-label="지난주">‹</button>'+[0,1,2,3,4,5,6].map(i=>{const x=addDays(wm,i),y=fromKey(x);return `<button class="chip${x===sel?' on':''}${x===tdy?' td':''}${y.getDay()===0||y.getDay()===6?' red':''}" data-bd="${x}">${WD[y.getDay()]}<b>${y.getDate()}</b></button>`}).join('')+'<button class="chip" data-bw="7" aria-label="다음주">›</button>';
+  $('bduty').innerHTML='';
   const tbl=$('tbl');tbl.style.setProperty('--n',Math.max(ts.length,1));
   if(!ts.length){tbl.innerHTML='<tbody><tr><td style="padding:28px;color:var(--mut)">관리자가 "정산" 탭 아래 센터 설정에서 트레이너를 먼저 추가해 주세요.</td></tr></tbody>';return}
   const isToday=sel===key(new Date()),nowH=new Date().getHours(),c=compute();
   const pk={};ts.forEach(t=>(c.sessions[t.id]||[]).forEach(s=>{if(s.date===sel)pk[t.id+'|'+s.hr]=s}));
+  const dd=duty[sel],dw=dd&&Array.isArray(dd.work)?dd.work:null;
   let h='<thead><tr><th class="h"></th>'+ts.map(t=>`<th style="background:${okColor(t.color)}">${esc(t.name)}</th>`).join('')+'</tr></thead><tbody>';
   HOURS.forEach((hr,i)=>{
     h+=`<tr class="${i%2?'alt':''}${isToday&&hr===nowH?' now':''}${ts.some(t=>cell(sel,t.id,hr).extra)?' tall':''}"><td class="h">${hr}:00</td>`;
     ts.forEach(t=>{const x=cell(sel,t.id,hr),s=pk[t.id+'|'+hr],nr=x.name?nearInfo(t.id,sel,hr):null;
-      if(x.kind==='blocked'){h+=`<td class="c blk"><span class="offl">OFF</span></td>`;return}
-      h+=`<td class="c" style="--k:${okColor(t.color)}"${nr?` title="${nr.tip}"`:''}>${x.name?`<div class="evt bd${s&&!s.pkg&&!x.type?' unreg':''}${nr?' '+nr.cls:''}${x.type?' '+(x.type==='ot'||x.type==='trial'?'svc '+x.type:x.type):''}${x.ns?' ns'+x.ns:''}" style="--off:${x.min/60}"${x.min?' data-o':''}><span class="nm">${(x.min?`<span class="mm">:${pad(x.min)}</span>`:'')+(x.ns?`<span class="pn" title="No show (수업으로 차감)">${esc(x.name)}</span>`:esc(x.name))+(s&&s.pkg?cnSup(s.pkg):'')+(x.type==='own'?'':x.type==='svc'?svcTag(t.id,sel,hr):x.type==='ot'?'<span class="ttag">OT</span>':x.type==='trial'?'<span class="ttag">체험</span>':(s&&s.pkg&&s.pkg.kind==='fixed'?'<span class="ttag">패키지</span>':'<span class="pt">pt</span>'))+(x.kind==='rep'?'<span class="rp">↻</span>':'')+ordTag(t.id,sel,hr)+nsHtml(t.id,sel,hr,x)}</span></div>`:''}</td>`});
+      const ed=bEdit()?` data-d="${sel}" data-h="${hr}" data-t="${esc(t.id)}" tabindex="0"`:'';
+      if(x.kind==='blocked'){h+=`<td class="c blk${ed?' bed':''}"${ed}><span class="offl">OFF</span></td>`;return}
+      h+=`<td class="c${ed?' bed':''}"${ed} style="--k:${okColor(t.color)}"${nr?` title="${nr.tip}"`:''}>${x.name?`<div class="evt bd${s&&!s.pkg&&!x.type?' unreg':''}${nr?' '+nr.cls:''}${x.type?' '+(x.type==='ot'||x.type==='trial'?'svc '+x.type:x.type):''}${x.ns?' ns'+x.ns:''}" style="--off:${x.min/60}"${x.min?' data-o':''}><span class="nm">${(x.min?`<span class="mm">:${pad(x.min)}</span>`:'')+(x.ns?`<span class="pn" title="No show (수업으로 차감)">${esc(x.name)}</span>`:esc(x.name))+(s&&s.pkg?cnSup(s.pkg):'')+(x.type==='own'?'':x.type==='svc'?svcTag(t.id,sel,hr):x.type==='ot'?'<span class="ttag">OT</span>':x.type==='trial'?'<span class="ttag">체험</span>':(s&&s.pkg&&s.pkg.kind==='fixed'?'<span class="ttag">패키지</span>':'<span class="pt">pt</span>'))+(x.kind==='rep'?'<span class="rp">↻</span>':'')+ordTag(t.id,sel,hr)+nsHtml(t.id,sel,hr,x)}</span></div>`:''}</td>`});
     h+='</tr>'});
   const first=sel.slice(0,8)+'01';
   h+='</tbody><tfoot><tr><td class="h">TODAY</td>'+ts.map(t=>`<td>${count(t.id,sel,sel)}</td>`).join('');
@@ -400,11 +416,12 @@ function renderMine(){
       return `<td class="c${pick.has(x+'|'+hr)?' sel':''}" style="--k:${k}" data-d="${x}" data-h="${hr}" tabindex="0" role="button" aria-label="${x} ${hr}시${nr?' '+nr.tip:''}"${nr?` title="${nr.tip}"`:''}>${txt?`<div class="evt ${cls}${c.name&&c.ns?' ns'+c.ns:''}" style="--off:${off}"${off?' data-o':''}><span class="nm">${txt}</span>${nsl}</div>`:''}</td>`}).join('')+'</tr>'});
     $('wk').innerHTML=h+'</tbody>';
   }else{
-    const start=monday(first);let h=['월','화','수','목','금','토','일'].map(w=>`<div class="wd">${w}</div>`).join('');
+    const start=monday(first);let h=['월','화','수','목','금','토','일'].map(w=>`<div class="wd${w==='토'||w==='일'?' we':''}">${w}</div>`).join('');
     for(let i=0;i<42;i++){const x=addDays(start,i);if(i>=35&&x.slice(0,7)!==sel.slice(0,7))break;
       const names=HOURS.map(hr=>cell(x,t.id,hr)).filter(c=>c.name&&!c.type).map(c=>c.name);
       const soon=HOURS.filter(hr=>cell(x,t.id,hr).name&&nearInfo(t.id,x,hr)).length;
-      h+=`<button class="dc${x.slice(0,7)!==sel.slice(0,7)?' out':''}${x===today?' td':''}" data-go="${x}" style="--k:${k}"><span class="dn">${fromKey(x).getDate()}</span>${soon?`<span class="soon">임박 ${soon}</span>`:''}${names.length?`<span class="cnt">${names.length}</span><span class="nm">${esc(names.slice(0,3).join(', '))}${names.length>3?' 외':''}</span>`:''}</button>`}
+      const wdN=fromKey(x).getDay(),red=wdN===0||wdN===6,dnote=duty[x]&&duty[x].note;
+      h+=`<button class="dc${x.slice(0,7)!==sel.slice(0,7)?' out':''}${x===today?' td':''}${red?' red':''}" data-go="${x}" style="--k:${k}"><span class="dn">${fromKey(x).getDate()}</span>${dnote?`<span class="dwk" title="${esc(dnote)}">${esc(dnote)}</span>`:''}${dutyCan()?`<span class="dadd sm" data-dutyd="${x}" role="button" tabindex="0" title="메모 ${dnote?'수정':'쓰기'}" aria-label="${x} 메모 ${dnote?'수정':'쓰기'}">${dnote?'✏️':'+'}</span>`:''}${soon?`<span class="soon">임박 ${soon}</span>`:''}${names.length?`<span class="cnt">${names.length}</span><span class="nm">${esc(names.slice(0,3).join(', '))}${names.length>3?' 외':''}</span>`:''}</button>`}
     $('cal').innerHTML=h;
   }
 }
@@ -723,9 +740,9 @@ function hintFor(name,tid){
   const r=remainOf(m);const nr=editing&&nearInfo(tid,editing.date,editing.hr);return `회원권 ${m.count}회 중 소진 ${r.used} · 예약 ${r.booked} · 잔여 ${r.remain}회`+(nr?` · 이 수업은 ${nr.cls==='last'?'마지막 수업이에요. 재등록 상담하기 좋은 날!':nr.tip}`:'');
 }
 function confirmOff(){return true}
-function openCell(td){
+function openCell(td,tidOv){
   if(!td||!td.dataset.d||!canWrite)return;
-  const t=cfg.trainers.find(x=>x.id===me);if(!t)return;
+  const t=cfg.trainers.find(x=>x.id===(tidOv||me));if(!t)return;
   const date=td.dataset.d,hr=Number(td.dataset.h),c=cell(date,t.id,hr);
   if(c.kind==='blocked'){const lab=c.day?`${fmtD(date)} 하루 전체 OFF를 풀까요?`:`${fmtD(date)} ${hr}시 OFF를 풀까요?`;
     if(confirmOff(lab)){beginAction(`${fmtD(date)} ${c.day?'OFF 해제':hr+'시 OFF 해제'}`,t.id);mutDay(date,t.id,(s,off,mn,tm,ex)=>{if(c.day){ex.dayoff=false;ex.x={}}else delete ex.x[hr]});render();toast('OFF를 풀었어요',undoLast)}return}
@@ -908,11 +925,13 @@ $('bchips').addEventListener('click',e=>{const b=e.target.closest('[data-bd],[da
 document.addEventListener('change',e=>{if(e.target.classList.contains('mesel')){if(lockedTid())return;me=e.target.value;try{localStorage.setItem('pt-me',me)}catch(_){}render()}});
 function defMin(){let v=0;try{v=Number(localStorage.getItem('pt-defmin-'+me))||0}catch(_){}return [0,10,20,30,40,50].includes(v)?v:0}
 $('defmin').onchange=e=>{try{localStorage.setItem('pt-defmin-'+me,e.target.value)}catch(_){}render();toast(`기본 시작 시간을 ${e.target.value==='0'?'정각':':'+pad(Number(e.target.value))}으로 바꿨어요`)};
-function renderMins(){if(!editing)return;const y=fromKey(editing.date);$('dtitle').textContent=`${y.getMonth()+1}월 ${y.getDate()}일 (${WD[y.getDay()]}) ${editing.hr}:${pad(editing.min)}`;
+function renderMins(){if(!editing)return;const y=fromKey(editing.date);$('dtitle').textContent=`${view==='board'?tName(editing.tid)+' · ':''}${y.getMonth()+1}월 ${y.getDate()}일 (${WD[y.getDay()]}) ${editing.hr}:${pad(editing.min)}`;
   $('dmins').innerHTML=[0,10,20,30,40,50].map(m=>`<button type="button" data-min="${m}" class="${m===editing.min?'on':''}">${m?':'+pad(m):'정각'}</button>`).join('')}
 $('dmins').addEventListener('click',e=>{const b=e.target.closest('[data-min]');if(!b||!editing)return;editing.min=Number(b.dataset.min);renderMins()});
 let suppressClick=false;
 $('wk').addEventListener('click',e=>{if(suppressClick||selMode)return;openCell(e.target.closest('td.c'))});
+$('tbl').addEventListener('click',e=>{if(!bEdit())return;const td=e.target.closest('td.c[data-t]');if(td)openCell(td,td.dataset.t)});
+$('tbl').addEventListener('keydown',e=>{if(!bEdit()||(e.key!=='Enter'&&e.key!==' '))return;const td=e.target.closest('td.c[data-t]');if(td){e.preventDefault();openCell(td,td.dataset.t)}});
 $('wk').addEventListener('contextmenu',e=>{if(e.target.closest('td.c'))e.preventDefault()});
 $('dchips').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(!b||!editing)return;if(!$('dtrw').hidden&&b.dataset.ptid)$('dtr').value=b.dataset.ptid;$('dname').value=b.dataset.pick;$('dreg').hidden=true;$('dtotal').value='';$('dcount').value='';
   const f=$('dform');if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true}))});
@@ -1203,6 +1222,7 @@ route();
       ...(v.xfer&&typeof v.xfer==='object'&&typeof v.xfer.to==='string'?{xfer:{n:Math.max(0,num(v.xfer.n)),to:v.xfer.to,at:String(v.xfer.at||''),...(num(v.xfer.sales)>0?{sales:num(v.xfer.sales)}:{})}}:{}),
       ...(v.from&&typeof v.from==='object'&&typeof v.from.tid==='string'?{from:{tid:v.from.tid}}:{}),
       ...(v.churn&&typeof v.churn==='object'?{churn:{reason:typeof v.churn.reason==='string'?v.churn.reason:'기타',at:typeof v.churn.at==='string'?v.churn.at:''}}:{})}}});members=m;changed()},()=>{});
+  db.collection('duty').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(/^\d{4}-\d{2}-\d{2}$/.test(d.id))m[d.id]={note:typeof v.note==='string'?v.note.slice(0,120):''}});duty=m;changed()});
   db.collection('adj').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(typeof v.tid==='string'&&typeof v.ym==='string')m[d.id]={tid:v.tid,ym:v.ym,amt:num(v.amt),memo:typeof v.memo==='string'?v.memo:''}});adjs=m;changed()},()=>{});
   db.collection('claims').onSnapshot(snap=>{const c={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(typeof v.tid==='string')c[d.id]={tid:v.tid,at:num(v.at)}});claims=c;changed()},()=>{});
   if(uid)db.collection('pay').onSnapshot(snap=>{const p={};let ar={},ap={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(d.id==='_rates'){ar=(v.rates&&typeof v.rates==='object')?v.rates:{};ap=(v.pkgRate&&typeof v.pkgRate==='object')?v.pkgRate:{};return}p[d.id]={tid:typeof v.tid==='string'?v.tid:'',sales:(v.sales&&typeof v.sales==='object')?v.sales:{},goals:(v.goals&&typeof v.goals==='object')?v.goals:{},sup:(v.sup&&typeof v.sup==='object')?v.sup:{},officialRate:v.officialRate,myRate:v.myRate}});pays=p;adminRates=ar;adminPkg=ap;changed()},()=>{});
