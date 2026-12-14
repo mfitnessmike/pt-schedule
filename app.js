@@ -330,13 +330,23 @@ function render(){
 const bEdit=()=>false;   /* 센터 현황 칸 편집은 쓰지 않아요 (상단 근무 기입만) */
 // 주말·빨간날 근무 기입 (센터 현황 상단) — 원장·센터 공용 계정만 수정
 let duty={},dutyEd='';const dutyCan=()=>canWrite&&(adminUI()||isDesk);
-function dutyEditor(x){const d=duty[x]||{},y=fromKey(x);
-  return `<form method="dialog" class="dutybar ed"><b>${y.getMonth()+1}월 ${y.getDate()}일 (${WD[y.getDay()]}) 메모</b>
-    <textarea id="dnote" maxlength="120" rows="3" style="width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px">${esc(d.note||'')}</textarea>
-    <div class="drow" style="justify-content:flex-end">${d.note?'<button type="button" class="b sm dan" data-dclear style="margin-right:auto">지우기</button>':''}<button type="button" class="b" data-dcancel>취소</button><button type="button" class="b pri" data-dsave>저장</button></div></form>`}
+// 날짜별 오전·오후 근무자 (등록 트레이너 + 이름만 쓰는 FC 등)
+const SH={am:'오전',pm:'오후',all:'종일'},SHK=['am','pm','all'];
+function shiftOf(x){const d=duty[x]||{},ok=id=>cfg.trainers.some(t=>t.id===id),ids=v=>(Array.isArray(v)?v:(v&&v.tids)||[]).filter(ok);const r={am:ids(d.am),pm:ids(d.pm),all:ids(d.all),names:[...(d.names||[])]};
+  ['am','pm'].forEach(k=>{const v=d[k];if(v&&!Array.isArray(v)&&v.names)v.names.forEach(n=>{if(!r.names.includes(n))r.names.push(n)})});return r}
+const ownDuty=t=>!adminUI()&&!isDesk&&lockedTid()===t.id;
+function myShift(x,tid){const v=shiftOf(x);return SHK.filter(k=>v[k].includes(tid))}
+function dutyLine(x){const v=shiftOf(x),n=duty[x]&&duty[x].note;return [...SHK.map(k=>v[k].length?`<span class="sh ${k}"><b>${SH[k]}</b> ${esc(v[k].map(tName).join('·'))}</span>`:''),v.names.length?`<span class="sh nm">${esc(v.names.join('·'))}</span>`:'',n?`<span class="sh nt">${esc(n)}</span>`:''].join('')}
+function dutyEditor(x){const y=fromKey(x),v=shiftOf(x);
+  const row=t=>`<div class="shrow"><span class="shn" style="--k:${okColor(t.color)}">${esc(t.name)}</span><span class="shseg">${SHK.map(k=>`<label><input type="checkbox" data-st="${k}" data-tid="${esc(t.id)}" ${v[k].includes(t.id)?'checked':''}><span>${SH[k]}</span></label>`).join('')}</span></div>`;
+  return `<form method="dialog" class="dutybar ed"><b>${y.getMonth()+1}월 ${y.getDate()}일 (${WD[y.getDay()]}) 근무</b><div class="shlist">${cfg.trainers.map(row).join('')}</div>
+    <div class="shsec"><b>이름 추가</b><input data-shn value="${esc(v.names.join(', '))}" placeholder="등록 안 된 이름 (FC 등) · 쉼표로 여러 명" style="width:100%"></div>
+    <div class="drow" style="justify-content:flex-end">${duty[x]?'<button type="button" class="b sm dan" data-dclear style="margin-right:auto">지우기</button>':''}<button type="button" class="b" data-dcancel>취소</button><button type="button" class="b pri" data-dsave>저장</button></div></form>`}
+document.addEventListener('change',e=>{const i=e.target;if(!i.matches||!i.matches('#dutydlg [data-st]')||!i.checked)return;i.closest('.shseg').querySelectorAll('[data-st]').forEach(o=>{if(o!==i)o.checked=false})});
 function dutyOpen(x){let dl=document.getElementById('dutydlg');if(!dl){dl=document.createElement('dialog');dl.id='dutydlg';dl.className='dutydlg';document.body.appendChild(dl)}dl.dataset.d=x;dl.innerHTML=dutyEditor(x);dl.showModal()}
-function dutySave(clear){const dl=$('dutydlg'),at=dl.dataset.d;if(clear){delete duty[at];writeDoc('duty/'+at,null,true)}else{const note=$('dnote').value.trim();if(!note){delete duty[at];writeDoc('duty/'+at,null,true)}else{const data={date:at,note};duty[at]=data;writeDoc('duty/'+at,data)}}
-  dl.close();render();toast(clear?'메모를 지웠어요':`${Number(at.slice(5,7))}/${Number(at.slice(8))} 메모를 저장했어요`)}
+function dutySave(clear){const dl=$('dutydlg'),at=dl.dataset.d;if(clear){delete duty[at];writeDoc('duty/'+at,null,true)}else{const g=k=>[...dl.querySelectorAll(`[data-st="${k}"]`)].filter(i=>i.checked).map(i=>i.dataset.tid),am=g('am'),pm=g('pm'),all=g('all'),names=dl.querySelector('[data-shn]').value.split(/[,，\/]/).map(v=>v.trim().slice(0,20)).filter(Boolean).slice(0,8);
+    if(!am.length&&!pm.length&&!all.length&&!names.length){delete duty[at];writeDoc('duty/'+at,null,true)}else{const data={date:at,am,pm,all,names};duty[at]=data;writeDoc('duty/'+at,data)}}
+  dl.close();render();toast(clear?'근무를 지웠어요':`${Number(at.slice(5,7))}/${Number(at.slice(8))} 근무를 저장했어요`)}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-dutyd]');if(!b||!dutyCan())return;e.preventDefault();e.stopPropagation();dutyOpen(b.dataset.dutyd)},true);
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#dutydlg [data-dsave],#dutydlg [data-dcancel],#dutydlg [data-dclear]');if(!b)return;
   if(b.dataset.dsave!=null)dutySave(false);else if(b.dataset.dclear!=null)dutySave(true);else $('dutydlg').close()});
@@ -345,7 +355,7 @@ function renderBoard(){
   $('blbl').textContent=`${d.getMonth()+1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;$('bpick').value=sel;
   const tdy=key(new Date()),wm=monday(sel);
   $('bchips').innerHTML='<button class="chip" data-bw="-7" aria-label="지난주">‹</button>'+[0,1,2,3,4,5,6].map(i=>{const x=addDays(wm,i),y=fromKey(x);return `<button class="chip${x===sel?' on':''}${x===tdy?' td':''}${y.getDay()===0||y.getDay()===6?' red':''}" data-bd="${x}">${WD[y.getDay()]}<b>${y.getDate()}</b></button>`}).join('')+'<button class="chip" data-bw="7" aria-label="다음주">›</button>';
-  $('bduty').innerHTML='';
+  $('bduty').innerHTML=duty[sel]&&dutyLine(sel)?`<div class="bdl">${dutyLine(sel)}</div>`:'';
   const tbl=$('tbl');tbl.style.setProperty('--n',Math.max(ts.length,1));
   if(!ts.length){tbl.innerHTML='<tbody><tr><td style="padding:28px;color:var(--mut)">관리자가 "정산" 탭 아래 센터 설정에서 트레이너를 먼저 추가해 주세요.</td></tr></tbody>';return}
   const isToday=sel===key(new Date()),nowH=new Date().getHours(),c=compute();
@@ -405,7 +415,7 @@ function renderMine(){
   $('mlist').innerHTML=Object.values(members).filter(m=>(isDesk||m.tid===t.id)&&!m.xfer&&remainOf(m).remain>0).map(m=>`<option value="${esc(m.name)}"></option>`).join('');
   if(mode==='week'){
     const days=[0,1,2,3,4,5,6].map(i=>addDays(mon,i));
-    let h='<thead><tr><th class="h"></th>'+days.map(x=>{const y=fromKey(x),dof=!!(docs[docId(x,t.id)]||{}).dayoff;return `<th class="${x===today?'td':''}${canWrite?' dh':''}${dof?' dayoff':''}" data-day="${x}" title="${canWrite?(dof?'눌러서 OFF 해제':'눌러서 이 날 전체 OFF'):''}">${WD[y.getDay()]}<small>${y.getDate()}</small>${dof?'<span class="offb">OFF</span>':''}</th>`}).join('')+'</tr></thead><tbody>';
+    let h='<thead><tr><th class="h"></th>'+days.map(x=>{const y=fromKey(x),dof=!!(docs[docId(x,t.id)]||{}).dayoff;return `<th class="${myShift(x,t.id).length?'myd ':''}${x===today?'td':''}${canWrite?' dh':''}${dof?' dayoff':''}" data-day="${x}" title="${canWrite?(dof?'눌러서 OFF 해제':'눌러서 이 날 전체 OFF'):''}">${WD[y.getDay()]}<small>${y.getDate()}</small>${dof?'<span class="offb">OFF</span>':''}${ownDuty(t)?(()=>{const ms=myShift(x,t.id);return ms.length?`<span class="myshift">${ms.map(k=>SH[k]).join('·')}</span>`:''})():''}${duty[x]&&!ownDuty(t)?`<span class="dmemo">${dutyLine(x)}</span>`:''}${dutyCan()?`<span class="dmed" data-dutyd="${x}" role="button" tabindex="0" title="근무 ${duty[x]?'수정':'지정'}" aria-label="${x} 근무">${duty[x]?'✏️':'+'}</span>`:''}</th>`}).join('')+'</tr></thead><tbody>';
     HOURS.forEach(hr=>{h+=`<tr${days.some(x=>cell(x,t.id,hr).extra)?' class="tall"':''}><td class="h">${hr}:${pad(dm)}</td>`+days.map(x=>{const c=cell(x,t.id,hr);
       const nr=c.name?nearInfo(t.id,x,hr):null;
       const cls=(c.kind==='one'?'fill':c.kind==='rep'?'rep':c.kind==='off'?'off':'')+(nr?' '+nr.cls:'')+(c.name&&c.type?' '+(c.type==='ot'||c.type==='trial'?'svc '+c.type:c.type):'');
@@ -421,7 +431,7 @@ function renderMine(){
       const names=HOURS.map(hr=>cell(x,t.id,hr)).filter(c=>c.name&&!c.type).map(c=>c.name);
       const soon=HOURS.filter(hr=>cell(x,t.id,hr).name&&nearInfo(t.id,x,hr)).length;
       const wdN=fromKey(x).getDay(),red=wdN===0||wdN===6,dnote=duty[x]&&duty[x].note;
-      h+=`<button class="dc${x.slice(0,7)!==sel.slice(0,7)?' out':''}${x===today?' td':''}${red?' red':''}" data-go="${x}" style="--k:${k}"><span class="dn">${fromKey(x).getDate()}</span>${dnote?`<span class="dwk" title="${esc(dnote)}">${esc(dnote)}</span>`:''}${dutyCan()?`<span class="dadd sm" data-dutyd="${x}" role="button" tabindex="0" title="메모 ${dnote?'수정':'쓰기'}" aria-label="${x} 메모 ${dnote?'수정':'쓰기'}">${dnote?'✏️':'+'}</span>`:''}${soon?`<span class="soon">임박 ${soon}</span>`:''}${names.length?`<span class="cnt">${names.length}</span><span class="nm">${esc(names.slice(0,3).join(', '))}${names.length>3?' 외':''}</span>`:''}</button>`}
+      h+=`<button class="dc${myShift(x,t.id).length?' myd':''}${x.slice(0,7)!==sel.slice(0,7)?' out':''}${x===today?' td':''}${red?' red':''}" data-go="${x}" style="--k:${k}"><span class="dn">${fromKey(x).getDate()}</span>${ownDuty(t)?(()=>{const ms=myShift(x,t.id);return ms.length?`<span class="myshift">${ms.map(k=>SH[k]).join('·')}</span>`:''})():''}${duty[x]&&!ownDuty(t)?`<span class="dwk">${dutyLine(x)}</span>`:''}${dutyCan()?`<span class="dadd sm" data-dutyd="${x}" role="button" tabindex="0" title="근무 ${duty[x]?'수정':'지정'}" aria-label="${x} 근무">${duty[x]?'✏️':'+'}</span>`:''}${soon?`<span class="soon">임박 ${soon}</span>`:''}${names.length?`<span class="cnt">${names.length}</span><span class="nm">${esc(names.slice(0,3).join(', '))}${names.length>3?' 외':''}</span>`:''}</button>`}
     $('cal').innerHTML=h;
   }
 }
@@ -1222,7 +1232,7 @@ route();
       ...(v.xfer&&typeof v.xfer==='object'&&typeof v.xfer.to==='string'?{xfer:{n:Math.max(0,num(v.xfer.n)),to:v.xfer.to,at:String(v.xfer.at||''),...(num(v.xfer.sales)>0?{sales:num(v.xfer.sales)}:{})}}:{}),
       ...(v.from&&typeof v.from==='object'&&typeof v.from.tid==='string'?{from:{tid:v.from.tid}}:{}),
       ...(v.churn&&typeof v.churn==='object'?{churn:{reason:typeof v.churn.reason==='string'?v.churn.reason:'기타',at:typeof v.churn.at==='string'?v.churn.at:''}}:{})}}});members=m;changed()},()=>{});
-  db.collection('duty').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(/^\d{4}-\d{2}-\d{2}$/.test(d.id))m[d.id]={note:typeof v.note==='string'?v.note.slice(0,120):''}});duty=m;changed()});
+  db.collection('duty').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(!/^\d{4}-\d{2}-\d{2}$/.test(d.id))return;const arr=o=>Array.isArray(o)?o.filter(x=>typeof x==='string').slice(0,10):o&&typeof o==='object'?{tids:Array.isArray(o.tids)?o.tids.filter(x=>typeof x==='string').slice(0,10):[],names:Array.isArray(o.names)?o.names.filter(x=>typeof x==='string').map(x=>x.slice(0,20)).slice(0,6):[]}:[];m[d.id]={am:arr(v.am),pm:arr(v.pm),all:arr(v.all),names:Array.isArray(v.names)?v.names.filter(x=>typeof x==='string').map(x=>x.slice(0,20)).slice(0,8):[],note:typeof v.note==='string'?v.note.slice(0,120):''}});duty=m;changed()});
   db.collection('adj').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(typeof v.tid==='string'&&typeof v.ym==='string')m[d.id]={tid:v.tid,ym:v.ym,amt:num(v.amt),memo:typeof v.memo==='string'?v.memo:''}});adjs=m;changed()},()=>{});
   db.collection('claims').onSnapshot(snap=>{const c={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(typeof v.tid==='string')c[d.id]={tid:v.tid,at:num(v.at)}});claims=c;changed()},()=>{});
   if(uid)db.collection('pay').onSnapshot(snap=>{const p={};let ar={},ap={};snap.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};if(d.id==='_rates'){ar=(v.rates&&typeof v.rates==='object')?v.rates:{};ap=(v.pkgRate&&typeof v.pkgRate==='object')?v.pkgRate:{};return}p[d.id]={tid:typeof v.tid==='string'?v.tid:'',sales:(v.sales&&typeof v.sales==='object')?v.sales:{},goals:(v.goals&&typeof v.goals==='object')?v.goals:{},sup:(v.sup&&typeof v.sup==='object')?v.sup:{},officialRate:v.officialRate,myRate:v.myRate}});pays=p;adminRates=ar;adminPkg=ap;changed()},()=>{});
