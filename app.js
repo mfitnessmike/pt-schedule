@@ -332,7 +332,7 @@ const bEdit=()=>false;   /* 센터 현황 칸 편집은 쓰지 않아요 (상단
 let duty={},dutyEd='';const dutyCan=()=>canWrite&&(adminUI()||isDesk);
 function dutyEditor(x){const d=duty[x]||{},y=fromKey(x);
   return `<form method="dialog" class="dutybar ed"><b>${y.getMonth()+1}월 ${y.getDate()}일 (${WD[y.getDay()]}) 메모</b>
-    <textarea id="dnote" maxlength="120" rows="3" placeholder="예: 오전 혜진 / 하람" style="width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px">${esc(d.note||'')}</textarea>
+    <textarea id="dnote" maxlength="120" rows="3" style="width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px">${esc(d.note||'')}</textarea>
     <div class="drow" style="justify-content:flex-end">${d.note?'<button type="button" class="b sm dan" data-dclear style="margin-right:auto">지우기</button>':''}<button type="button" class="b" data-dcancel>취소</button><button type="button" class="b pri" data-dsave>저장</button></div></form>`}
 function dutyOpen(x){let dl=document.getElementById('dutydlg');if(!dl){dl=document.createElement('dialog');dl.id='dutydlg';dl.className='dutydlg';document.body.appendChild(dl)}dl.dataset.d=x;dl.innerHTML=dutyEditor(x);dl.showModal()}
 function dutySave(clear){const dl=$('dutydlg'),at=dl.dataset.d;if(clear){delete duty[at];writeDoc('duty/'+at,null,true)}else{const note=$('dnote').value.trim();if(!note){delete duty[at];writeDoc('duty/'+at,null,true)}else{const data={date:at,note};duty[at]=data;writeDoc('duty/'+at,data)}}
