@@ -788,24 +788,30 @@ html body #ptAcc select,html body #ptAcc button{min-height:38px;border-radius:10
   .chips{gap:5px;margin:0 0 10px;overflow-x:auto;padding:2px 2px 6px}
   .chip{flex:1 0 46px;min-width:46px;min-height:52px;border-radius:13px;font-size:11px}
   .chip b{font-size:15px}
-  /* sheets scroll horizontally with sticky time column */
-  .sheet{max-height:74vh;border-radius:18px;overflow:auto;-webkit-overflow-scrolling:touch}
-  #tbl{min-width:calc(50px + var(--n,7)*100px)}
-  #wk{min-width:calc(46px + 7*92px)}
-  .sheet th,.sheet td{height:38px;font-size:12px}
-  .sheet tr.tall td{height:58px}
-  .sheet thead th{height:42px;font-size:12px}
-  #wk thead th{font-size:10.5px;padding:4px 3px 3px}
-  #wk thead th small{font-size:14px;height:20px;min-width:20px;margin-left:2px;padding:0 3px;vertical-align:middle}
-  #wk thead th .dmemo{max-height:50px;overflow:hidden}
-  #wk thead th.td small{padding:0 4px}
-  #wk thead th .dmed{top:2px;right:2px;width:20px;height:20px;font-size:10px}
-  th.h,td.h{width:46px!important;font-size:11px}
-  td.c,#wk td.c{padding:0 2px;font-size:11.5px}
-  .evt{left:2px;right:2px;border-radius:6px;padding:8px 2px 0;font-size:11px;letter-spacing:-.02em}
-  .evt[data-o]{padding-top:2px}
+  /* sheets: fit the whole week (7 days) / every trainer inside the phone width — no horizontal scroll */
+  .sheet{max-height:74vh;border-radius:18px;overflow:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
+  #tbl,#wk{width:100%;min-width:0;table-layout:fixed}
+  .sheet th,.sheet td{height:34px;font-size:12px}
+  .sheet tr.tall td{height:54px}
+  .sheet thead th{height:38px;font-size:12px}
+  #tbl thead th{font-size:10.5px;padding:2px 2px;line-height:1.15;letter-spacing:-.03em;white-space:normal;word-break:keep-all}
+  #wk thead th{font-size:9.5px;padding:3px 1px 3px;white-space:normal}
+  #wk thead th small{display:flex;font-size:11px;height:16px;min-width:16px;margin:1px auto 0;padding:0 2px;border-radius:5px;vertical-align:middle}
+  #wk thead th .dmemo{max-height:34px;overflow:hidden;gap:1px}
+  #wk thead th .sh{font-size:7.5px;padding:0 2px;border-radius:4px}
+  #wk thead th.td small{padding:0 2px}
+  #wk thead th .offb{display:table;margin:1px auto 0;padding:0 2px;font-size:7px}
+  #wk thead th .myshift{font-size:7.5px;padding:0 4px}
+  #wk thead th .dmed{top:0;right:0;width:14px;height:14px;font-size:7px}
+  th.h,td.h{width:29px!important;font-size:9.5px;letter-spacing:-.04em;padding:0}
+  td.c,#wk td.c{padding:0 1px;font-size:11px}
+  .evt{left:1px;right:1px;border-radius:5px;padding:1px 1px 0;font-size:10px;letter-spacing:-.03em;align-items:center}
+  .evt[data-o]{padding-top:1px}
+  .evt>.nm{display:block;max-width:100%;min-width:0;white-space:normal;text-align:center;line-height:1.08;overflow:hidden}
   td.c .pt,td.c .rp,td.c .lf{display:none}
-  td.c .mm{font-size:9px;margin-right:1px}
+  td.c .mm{display:block;font-size:7.5px;line-height:1.05;margin:0;text-align:center}
+  td.c .ttag{font-size:7.5px;padding:0 2px;margin-left:0;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:0}
+  sup.cn{font-size:7px;margin-left:0}
   .legend{font-size:11px;gap:6px 10px}
   .legend span.muted,.legend span:last-child{display:none}
   /* goals: compact 1-line bar on mobile, tap to expand */
@@ -895,6 +901,14 @@ html body #ptAcc select,html body #ptAcc button{min-height:38px;border-radius:10
   #bchips .chip{flex:1;min-width:0;min-height:48px;border-radius:11px;font-size:10.5px}
   #bchips .chip b{font-size:14px}
   tfoot td{position:static;height:32px!important}
+  #tbl tfoot td{height:22px!important;font-size:10.5px}
+  .sheet th,.sheet td{height:30px}
+  .sheet tr.tall td{height:46px}
+  .sheet thead th{height:32px}
+  /* '내 회원' 하위 탭(전체 회원 11명 · 장기 미진행 · 만료 · 미수금): 좁은 폭에서 줄바꿈해 잘리지 않게 */
+  .msubtabs{flex-wrap:wrap;overflow:visible;row-gap:2px}
+  .msubtabs button{padding:10px 8px}
+  .msubtabs b{white-space:nowrap}
   .legend span.muted,.legend span:last-child{display:none}
   #msum{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   #msum span{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:12px;color:var(--mut);font-weight:600}
