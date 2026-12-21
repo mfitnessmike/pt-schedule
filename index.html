@@ -4,9 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PT 일일 스케줄</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261214o">
+<meta name="theme-color" content="#F2F4F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141519" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css?v=20261221a">
+<script>(function(){try{var t=localStorage.getItem('pt-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}})();</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>(function(){function show(t){var n=document.getElementById('note');if(n&&/불러오는 중/.test(n.textContent)){n.textContent=t;n.style.color='#c2410c'}}
 window.addEventListener('error',function(e){if(!e.message)return;show('오류가 났어요: '+e.message+' ('+String(e.filename||'').split('/').pop().split('?')[0]+' '+e.lineno+'줄) · 이 문구를 캡처해서 보내 주세요')});
@@ -131,6 +134,8 @@ setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바�
   <div class="dl" id="dbtns"></div>
 </form></dialog>
 
+<button type="button" id="themeBtn" aria-label="다크 모드 전환" title="다크 모드 전환">🌙</button>
+<script>(function(){var b=document.getElementById('themeBtn'),mq=matchMedia('(prefers-color-scheme: dark)');function eff(){var t=document.documentElement.dataset.theme;if(t==='light'||t==='dark')return t;return mq.matches?'dark':'light'}function paint(){var d=eff()==='dark';b.textContent=d?'☀️':'🌙';b.title=d?'라이트 모드로 전환':'다크 모드로 전환';b.setAttribute('aria-label',b.title)}b.addEventListener('click',function(){var next=eff()==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('pt-theme',next)}catch(e){}paint()});if(mq.addEventListener)mq.addEventListener('change',paint);else if(mq.addListener)mq.addListener(paint);paint()})();</script>
 <script src="app.js?v=20261214o"></script>
 </body>
 </html>
