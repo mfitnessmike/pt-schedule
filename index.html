@@ -8,9 +8,9 @@
 <meta name="theme-color" content="#141519" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261221b">
+<link rel="stylesheet" href="style.css?v=20261221c">
 <script>(function(){try{var t=localStorage.getItem('pt-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}})();</script>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const th=c.closest('table').rows[0].cells[i];if(!th)continue;const cp=th.cloneNode(true);cp.querySelectorAll('br').forEach(b=>b.replaceWith(' '));c.dataset.l=cp.textContent.replace(/\s+/g,' ').trim()}}).observe(document,{childList:true,subtree:true})</script>
 <script>(function(){function show(t){var n=document.getElementById('note');if(n&&/불러오는 중/.test(n.textContent)){n.textContent=t;n.style.color='#c2410c'}}
 window.addEventListener('error',function(e){if(!e.message)return;show('오류가 났어요: '+e.message+' ('+String(e.filename||'').split('/').pop().split('?')[0]+' '+e.lineno+'줄) · 이 문구를 캡처해서 보내 주세요')});
 window.addEventListener('unhandledrejection',function(e){var r=e.reason;show('오류가 났어요: '+(r&&r.message||r)+' · 이 문구를 캡처해서 보내 주세요')});
@@ -28,7 +28,7 @@ setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바�
   <div id="v-board">
     <div class="bar"><div class="grp">
       <span class="lbl" id="blbl" style="text-align:left;min-width:0"></span>
-      <button class="b" data-today>오늘</button><input type="date" id="bpick" aria-label="날짜 선택"><button class="b" data-hist>수정 이력</button>
+      <button class="b" data-today>오늘</button><input type="date" id="bpick" aria-label="날짜 선택"><button class="b" data-hist aria-label="수정 이력"><span aria-hidden="true">🕘</span><span class="bl"> 수정 이력</span></button>
     </div></div>
     <div class="chips" id="bchips"></div>
     <div id="bduty"></div>
@@ -41,7 +41,7 @@ setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바�
     <div class="who" id="who" hidden></div>
     <div class="bar" id="mbar">
       <div class="grp"><select class="mesel" aria-label="내 이름"></select>
-        <button class="b" id="vw">주간</button><button class="b" id="vm">월간</button><button class="b" id="vmem">내 회원</button><button class="b" id="vsel" hidden aria-pressed="false">여러 개 선택</button><button class="b" id="undobtn" title="되돌리기 (Ctrl+Z)" disabled>↶ 되돌리기</button><button class="b" data-hist>수정 이력</button>
+        <button class="b" id="vw">주간</button><button class="b" id="vm">월간</button><button class="b" id="vmem">내 회원</button><button class="b" id="vsel" hidden aria-pressed="false">여러 개 선택</button><button class="b" id="undobtn" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기" disabled><span aria-hidden="true">↶</span><span class="bl"> 되돌리기</span></button><button class="b" data-hist aria-label="수정 이력"><span aria-hidden="true">🕘</span><span class="bl"> 수정 이력</span></button>
         <select id="defmin" aria-label="기본 시작 분"><option value="0">정각 시작</option><option value="10">:10 시작</option><option value="20">:20 시작</option><option value="30">:30 시작</option><option value="40">:40 시작</option><option value="50">:50 시작</option></select></div>
       <div class="grp" id="mnav"><button class="b" data-mv="-1" aria-label="이전">‹</button><span class="lbl" id="mlbl"></span><button class="b" data-mv="1" aria-label="다음">›</button><button class="b" data-today>오늘</button></div>
     </div>
@@ -49,7 +49,7 @@ setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바�
     <div class="sum" id="sum"></div>
     <div id="mweek" class="sheet"><table id="wk"></table></div>
     <div id="mmonth" hidden><div class="cal" id="cal"></div></div>
-    <div class="legend" id="legend"><span><i style="background:color-mix(in srgb,var(--k,#999) 55%,var(--bg))"></i>이 날 수업</span><span><i style="background:color-mix(in srgb,var(--k,#999) 30%,var(--bg))"></i>매주 반복 ↻</span><span><i class="nr"></i>재등록 임박</span><span><i class="ls"></i>마지막 수업</span><span><i class="sv"></i>서비스 (수업 수·정산 제외)</span><span><i class="ow"></i>개인 일정</span><span><i class="bk"></i>OFF (요일 머리를 누르면 하루 전체)</span><span class="muted">· 빈칸에서 끌면 여러 칸이 한 번에 선택돼요 (폰: 빈칸을 길게 누른 채 밀기). 선택한 수업은 끌어서 함께 옮기고, 아래 막대에서 OFF·삭제</span><span>칸을 누르면 넣기 · 꾹 눌러 끌면 옮기기</span></div>
+    <div class="legend" id="legend"><span><i style="background:color-mix(in srgb,var(--k,#999) 55%,var(--bg))"></i>이 날 수업</span><span><i style="background:color-mix(in srgb,var(--k,#999) 30%,var(--bg))"></i>매주 반복 ↻</span><span><i class="nr"></i>재등록 임박</span><span><i class="ls"></i>마지막 수업</span><span><i class="sv"></i>서비스 (수업 수·정산 제외)</span><span><i class="ow"></i>개인 일정</span><span><i class="bk"></i>OFF (요일 머리를 누르면 하루 전체)</span><span class="muted">빈칸 드래그로 여러 칸 선택 · 선택 수업은 끌어서 함께 이동</span><span>칸을 누르면 넣기 · 꾹 눌러 옮기기</span></div>
   </div>
 
   <div id="v-members" hidden>
@@ -125,7 +125,7 @@ setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바�
   <div class="typerow sub" id="dsub2" hidden></div>
   <p class="qlbl">시작 시간</p><div class="minrow" id="dmins"></div>
   <p class="qlbl" id="downl" hidden>무엇인가요?</p><div class="qchips" id="downs" hidden><button type="button" data-own="식사">식사</button><button type="button" data-own="데스크">데스크</button><button type="button" data-own="휴식">휴식</button><button type="button" data-own="상담">상담</button><button type="button" data-own="회의">회의</button><button type="button" data-own="개인 운동">개인 운동</button></div>
-  <p class="qlbl" id="dqlbl" hidden>회원을 누르면 바로 저장돼요</p><div class="qchips" id="dchips"></div>
+  <p class="qlbl" id="dqlbl" hidden>빠른 선택</p><div class="qchips" id="dchips"></div>
   <input type="text" id="dname" maxlength="20" placeholder="회원 이름" autocomplete="off" list="mlist">
   <p id="dhint" class="muted"></p>
   <div class="dreg" id="dreg" hidden><p id="dregmsg" style="margin:0 0 6px;font-size:14px"><b>회원권이 등록되지 않은 회원이에요.</b><br><span class="muted">PT 수업은 회원권을 같이 입력해야 저장돼요. 결제 금액과 횟수를 넣어 주세요. (OT·체험·서비스는 회원권 없이 저장돼요)</span></p><div class="row2"><input type="number" id="dtotal" min="0" step="any" placeholder="결제 금액(원)" inputmode="numeric" aria-label="결제 금액"><input type="number" id="dcount" min="1" placeholder="횟수" inputmode="numeric" aria-label="횟수"></div>
@@ -136,6 +136,6 @@ setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바�
 
 <button type="button" id="themeBtn" aria-label="다크 모드 전환" title="다크 모드 전환">🌙</button>
 <script>(function(){var b=document.getElementById('themeBtn'),mq=matchMedia('(prefers-color-scheme: dark)');function eff(){var t=document.documentElement.dataset.theme;if(t==='light'||t==='dark')return t;return mq.matches?'dark':'light'}function paint(){var d=eff()==='dark';b.textContent=d?'☀️':'🌙';b.title=d?'라이트 모드로 전환':'다크 모드로 전환';b.setAttribute('aria-label',b.title)}b.addEventListener('click',function(){var next=eff()==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('pt-theme',next)}catch(e){}paint()});if(mq.addEventListener)mq.addEventListener('change',paint);else if(mq.addListener)mq.addListener(paint);paint()})();</script>
-<script src="app.js?v=20261214o"></script>
+<script src="app.js?v=20261221c"></script>
 </body>
 </html>
