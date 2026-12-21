@@ -4,7 +4,7 @@
  * - Supabase API(supabase.co 등 외부 출처)와 인증/DB 요청은 가로채지도, 캐시하지도 않는다 (pass-through).
  * - 새 버전이 배포되면 skipWaiting + clients.claim 으로 바로 최신 셸로 바뀐다.
  */
-const CACHE = 'pt-shell-20261221e';
+const CACHE = 'pt-shell-20261221f';
 const SHELL = [
   './',
   './index.html',

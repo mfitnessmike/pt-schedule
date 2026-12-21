@@ -296,13 +296,26 @@ function claimTrainer(tid){if(!uid||!live||!canWrite)return;if(takenBy(tid)){toa
   me=tid;try{localStorage.setItem('pt-me',me)}catch(_){}pendingWho=null;render();toast(`${tName(tid)}님으로 연결했어요`)}
 let asTrainer=false;const adminUI=()=>isAdmin&&!asTrainer;
 (function(){const tp=document.getElementById('t-pay');if(tp&&!document.getElementById('t-rates')){const a=document.createElement('a');a.className='tab';a.href='#rates';a.id='t-rates';a.hidden=true;a.textContent='비율 구간';tp.after(a)}})();
-function route(){
-  let h=location.hash.slice(1);payMode=h==='rates'?'rates':'';
+function applyRoute(raw){
+  const h=String(raw==null?'':raw).replace(/^#/,'');payMode=h==='rates'?'rates':'';
   if(h==='rates'){view='pay'}else if(h==='members'){view='mine';mode='members'}else{view=VIEWS.includes(h)?h:'mine';if(view==='mine'&&mode==='members')mode='week'}
   if($('mfdet').open&&!(view==='mine'&&mode==='members'))resetMember();
   render();
 }
+function route(){applyRoute(location.hash)}
 window.addEventListener('hashchange',route);
+// 하단 탭: 해시가 이미 같거나 내부 view/mode 가 어긋나 hashchange 가 안 떠도 탭을 누르면 무조건 즉시 전환
+(function(){
+  const nav=document.querySelector('.tabs');if(!nav)return;
+  nav.addEventListener('click',e=>{
+    const a=e.target.closest('a.tab');if(!a||!nav.contains(a)||a.hidden)return;
+    e.preventDefault();
+    try{cancelInteraction(true)}catch(_){}
+    const href=a.getAttribute('href')||'';
+    if(location.hash!==href){try{history.replaceState(null,'',href)}catch(_){location.hash=href}}
+    applyRoute(href);
+  });
+})();
 
 function fitEvts(){document.querySelectorAll('#wk .evt .nm,#tbl .evt .nm').forEach(nm=>{const ev=nm.parentElement;nm.style.fontSize='';const max=ev.clientWidth-6;if(max<=0)return;
   let fs=parseFloat(getComputedStyle(nm).fontSize)||14,guard=0;while((nm.scrollWidth>max||nm.scrollWidth>nm.clientWidth+1||nm.scrollHeight>ev.clientHeight)&&fs>9&&guard++<14){fs-=0.75;nm.style.fontSize=fs+'px'}})}
@@ -1034,6 +1047,23 @@ window.addEventListener('scroll',()=>{if(drag&&!drag.active){clearTimeout(drag.t
 let drag=null;
 const stopScroll=e=>{e.preventDefault()};let scrollLocked=false;
 function lockScroll(on){if(on===scrollLocked)return;scrollLocked=on;if(on)document.addEventListener('touchmove',stopScroll,{passive:false});else document.removeEventListener('touchmove',stopScroll)}
+function clearSelMode(){selMode=false;pick.clear();document.body.classList.remove('selmode');$('vsel').classList.remove('on');$('vsel').setAttribute('aria-pressed','false');document.querySelectorAll('#wk td.c.sel').forEach(c=>c.classList.remove('sel'));updSelbar()}
+// 터치 잠금·드래그·빠른 선택이 iOS 이벤트 유실로 남지 않게 정리 (탭 전환 시 forceReset=true)
+function cancelInteraction(forceReset){
+  lockScroll(false);
+  if(drag){clearTimeout(drag.timer);if(drag.active)endDrag();drag=null}
+  if(qs){clearTimeout(qs.timer);if(qs.on)clearSelMode();qs=null}
+  sg=null;
+  if(forceReset&&selMode)clearSelMode();
+  document.querySelectorAll('#wk td.drop').forEach(n=>n.classList.remove('drop'));
+}
+let touchGen=0;
+window.addEventListener('touchstart',()=>{touchGen++},{passive:true});
+window.addEventListener('touchend',()=>{const g=++touchGen;setTimeout(()=>{if(g!==touchGen)return;if(drag||qs||sg)cancelInteraction(false);else lockScroll(false)},70)},{passive:true});
+window.addEventListener('touchcancel',()=>{touchGen++;cancelInteraction(false)},{passive:true});
+window.addEventListener('blur',()=>{cancelInteraction(false)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')cancelInteraction(false)});
+window.addEventListener('pointercancel',()=>{cancelInteraction(false)});
 let scrollRaf=null;
 function autoScroll(){if(!drag||!drag.active){scrollRaf=null;return}const y=drag.ly,h=innerHeight,edge=110;let v=0;if(y>h-edge)v=Math.min(18,(y-(h-edge))/4);else if(y<edge)v=-Math.min(18,(edge-y)/4);
   if(v){window.scrollBy(0,v);moveGhost(drag.lx,drag.ly)}scrollRaf=requestAnimationFrame(autoScroll)}
