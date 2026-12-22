@@ -1257,11 +1257,18 @@ function usedThrough(m,tid,ym,c){const end=lastDay(ym);const after=(c.sessions[t
    패키지: 이 달 배정·등록 건수 · BR: 등록 기준(직접 입력) · 체험PT: 체험 후 등록 · OT/플로팅: OT 후 등록 · 리뉴: 그 밖의 재등록 */
 function convOf(tid,ym){const out={},ots=otList(tid,ym);ots.forEach(x=>{const r=otResult(x,tid);if(r.k==='ok'&&r.m&&String(r.m.start).slice(0,7)===ym&&!out[r.m.id])out[r.m.id]=x.type==='trial'?'체험PT':'OT/플로팅'});return out}
 function catOf(line,conv){if(!line.m||line.adj)return '';if(line.m.kind==='fixed')return '패키지';return conv[line.m.id]||'리뉴'}
+const labelOf=l=>l.neg?'환불':l.fx?'패키지':l.cat?'리뉴':'';
 function countsOf(tid,ym,ls){const cnt={패키지:pkgItems(ym).filter(x=>x.who===tid).length,BR:0,체험PT:0,'OT/플로팅':0,리뉴:0};ls.forEach(l=>{if(l.pay&&l.cat&&l.cat!=='패키지')cnt[l.cat]++});return cnt}
 function rollData(tid,ym){
   const c=compute(),p=payFor(tid,ym),pt=[],pk=[];
   p.by.forEach(b=>{if(!b.mem)return;const m=b.mem,row={name:b.pn+(b.ord?b.ord:''),cnt:m.count,n:b.n,amt:num(m.total),used:usedThrough(m,tid,ym,c),start:m.start};(b.fx?pk:pt).push(row)});
-  const conv=convOf(tid,ym),ls=salesLines(tid,ym).map(x=>({date:x.date,cat:catOf(x,conv),name:x.adj?'원장님 추가 매출':x.name,n:x.pay&&x.m?x.m.count:(x.neg&&x.m?-x.m.count:''),gross:x.adj?num(x.amt):Math.round(vatOn()?x.amt*1.1:x.amt),net:Math.round(x.amt),id:x.m&&!x.adj?x.m.id:'',fx:!!(x.m&&x.m.kind==='fixed'),pay:!!x.pay}));
+  const conv=convOf(tid,ym),gr=v=>Math.round(vatOn()?v*1.1:v),ls=salesLines(tid,ym).map(x=>({date:x.date,cat:catOf(x,conv),name:x.adj?'원장님 추가 매출':x.name,n:x.pay&&x.m?x.m.count:(x.neg&&x.m?-Math.round(Math.abs(x.amt)/(unitOf(x.m)||1)):''),gross:x.adj?num(x.amt):gr(x.amt),net:Math.round(x.amt),id:x.m&&!x.adj?x.m.id:'',fx:!!(x.m&&x.m.kind==='fixed'),pay:!!x.pay,neg:x.amt<0,sales:true}));
+  /* 매출에 안 잡히는 등록·배정도 등록표에는 적어요 (매출합계에는 들어가고 페이롤 적용매출에는 안 들어가요) */
+  const seen=new Set(ls.filter(l=>l.pay).map(l=>l.id)),extra=[];
+  pkgItems(ym).filter(x=>x.who===tid&&!seen.has(x.m.id)).forEach(x=>{seen.add(x.m.id);extra.push(x.m)});
+  Object.values(members).forEach(m=>{if(m.tid===tid&&!m.legacy&&m.kind!=='fixed'&&m.noSales&&String(m.start).slice(0,7)===ym&&!seen.has(m.id)){seen.add(m.id);extra.push(m)}});
+  extra.forEach(m=>{const g=num(m.salesAmt!=null?m.salesAmt:m.total)||(m.kind==='fixed'?m.count*pkgPrice():0);ls.push({date:m.start,cat:m.kind==='fixed'?'패키지':(conv[m.id]||'리뉴'),name:m.name,n:m.count,gross:g,net:Math.round(vatOn()?g/1.1:g),id:m.id,fx:m.kind==='fixed',pay:true,neg:false,sales:false})});
+  ls.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
   const cnt=countsOf(tid,ym,ls);
   const ob=rollBonus(tid,ym),bonus=ob!=null?ob:bonusFor(p.sales);
   const ptFee=pt.reduce((a,r)=>a+(r.amt/(vatOn()?1.1:1)/r.cnt)*(p.rate/100)*r.n,0),pkFee=pk.reduce((a,r)=>a+p.pkgRate*r.n,0);
@@ -1293,21 +1300,21 @@ const xe=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&
 const col=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s};
 const ci=c=>c.split('').reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
 /* 스타일 번호 */
-const S={n:0,title:1,rate:2,secPT:3,secPK:4,hd:5,name:6,int:7,won:8,sumI:9,sumW:10,date:11,lbl:12,lblY:13,chd:14,cname:15,cval:16,ctot:17,cwon:18,ctxt:19,hdR:20};
+const S={n:0,title:1,rate:2,secPT:3,secPK:4,hd:5,name:6,int:7,won:8,sumI:9,sumW:10,date:11,lbl:12,lblY:13,chd:14,cname:15,cval:16,ctot:17,cwon:18,ctxt:19,hdR:20,green:21,dateR:22,txtR:23,wonR:24,greenR:25,valR:26,lblO:27,lblG:28};
 const STYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;₩&quot;#,##0;[Red]\\-&quot;₩&quot;#,##0;&quot;-&quot;"/><numFmt numFmtId="165" formatCode="mm\\-dd"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts>
-<fonts count="6"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="22"/><name val="맑은 고딕"/></font><font><b/><sz val="26"/><name val="맑은 고딕"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="10"/><name val="맑은 고딕"/></font></fonts>
-<fills count="9"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
+<numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;₩&quot;#,##0;[Red]\\-&quot;₩&quot;#,##0;&quot;-&quot;"/><numFmt numFmtId="165" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts>
+<fonts count="7"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="22"/><name val="맑은 고딕"/></font><font><b/><sz val="26"/><name val="맑은 고딕"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="10"/><name val="맑은 고딕"/></font><font><strike/><sz val="11"/><color rgb="FFFF0000"/><name val="맑은 고딕"/></font></fonts>
+<fills count="12"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FF0070C0"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC000"/></patternFill></fill>
-<fill><patternFill patternType="solid"><fgColor rgb="FFFDE9D9"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDAEEF3"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/></patternFill></fill></fills>
+<fill><patternFill patternType="solid"><fgColor rgb="FFFDE9D9"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDAEEF3"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFED7D31"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF70AD47"/></patternFill></fill></fills>
 <borders count="4"><border><left/><right/><top/><bottom/><diagonal/></border>
 <border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>
 <border><left style="medium"><color auto="1"/></left><right style="medium"><color auto="1"/></right><top style="medium"><color auto="1"/></top><bottom style="medium"><color auto="1"/></bottom><diagonal/></border>
 <border><left style="thick"><color auto="1"/></left><right style="thick"><color auto="1"/></right><top style="thick"><color auto="1"/></top><bottom style="thick"><color auto="1"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="21">
+<cellXfs count="29">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="3" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
@@ -1329,7 +1336,7 @@ const STYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="164" fontId="0" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="4" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+<xf numFmtId="0" fontId="0" fillId="9" borderId="2" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="165" fontId="6" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="164" fontId="6" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="9" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="4" fillId="10" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="4" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 function Sheet(name){this.name=name;this.cells={};this.merges=[];this.cols={};this.rows={}}
 Sheet.prototype.set=function(ref,v,s,f){this.cells[ref]={v,s:s||0,f}};
@@ -1371,15 +1378,16 @@ function trainerSheet(t,ym,d){
   sh.set('C'+r,d.pk.reduce((a,x)=>a+x.n,0),S.sumI,`SUM(C${pk0}:C${r-1})`);sh.set('E'+r,'',S.sumW);sh.set('F'+r,'',S.sumW);
   sh.set('G'+r,d.pkFee,S.sumW,`SUM(G${pk0}:G${r-1})`);
   /* 오른쪽: 이 달 등록·결제 목록 (양식처럼 L4부터) */
-  let q=4;d.ls.forEach(l=>{const dt=/^\d{4}-\d{2}-\d{2}$/.test(l.date)?l.date:'';sh.set('L'+q,dt?serial(dt):'-',dt?S.date:S.ctxt);sh.set('M'+q,l.cat,S.ctxt);sh.set('N'+q,'',S.ctxt);sh.set('O'+q,l.name,S.ctxt);sh.set('P'+q,l.n,S.cval);sh.set('Q'+q,l.gross,S.cwon);sh.set('R'+q,l.net,S.cwon);q++});
+  let q=4;d.ls.forEach(l=>{const dt=/^\d{4}-\d{2}-\d{2}$/.test(l.date)?l.date:'',R=l.neg,lb=labelOf(l),cs=lb==='리뉴'?S.green:(R?S.txtR:S.ctxt);
+    sh.set('L'+q,dt?serial(dt):'-',dt?(R?S.dateR:S.date):(R?S.txtR:S.ctxt));sh.set('M'+q,lb,cs);sh.set('N'+q,'',R?S.txtR:S.ctxt);sh.set('O'+q,l.name,R?S.txtR:S.ctxt);sh.set('P'+q,l.n,R?S.valR:S.cval);sh.set('Q'+q,l.gross,R?S.wonR:S.cwon);sh.set('R'+q,l.net,R?S.wonR:S.cwon);q++});
   const lsEnd=q-1;const net=d.ls.reduce((a,l)=>a+l.net,0),gross=d.ls.reduce((a,l)=>a+l.gross,0);
   sh.set('P'+q,'합계',S.lbl);sh.set('Q'+q,gross,S.cwon,d.ls.length?`SUM(Q4:Q${lsEnd})`:null);sh.set('R'+q,net,S.cwon,d.ls.length?`SUM(R4:R${lsEnd})`:null);
   /* 요약 칸 */
   let s=Math.max(q+3,12);
-  sh.set('L'+s,'매출합계',S.lbl);sh.merge('L'+s,'O'+s,S.lbl);sh.set('P'+s,net,S.won,d.ls.length?`R${q}`:null);
-  s++;sh.set('L'+s,'페이롤 적용매출',S.lbl);sh.merge('L'+s,'O'+s,S.lbl);sh.set('P'+s,Math.round(d.p.sales),S.won);
+  sh.set('L'+s,'매출합계',S.lblO);sh.merge('L'+s,'O'+s,S.lblO);sh.set('P'+s,net,S.won,d.ls.length?`R${q}`:null);
+  s++;sh.set('L'+s,'페이롤 적용매출',S.lblY);sh.merge('L'+s,'O'+s,S.lblY);sh.set('P'+s,Math.round(d.p.sales),S.won);
   s++;sh.set('L'+s,'총 진행세션',S.lblY);sh.merge('L'+s,'P'+s,S.lblY);
-  s++;sh.set('L'+s,'일반',S.lbl);sh.merge('L'+s,'M'+s,S.lbl);sh.set('N'+s,'패키지',S.lbl);sh.merge('N'+s,'O'+s,S.lbl);sh.set('P'+s,'TOTAL SESSIONS',S.lbl);
+  s++;sh.set('L'+s,'일반',S.lblG);sh.merge('L'+s,'M'+s,S.lblG);sh.set('N'+s,'패키지',S.lblG);sh.merge('N'+s,'O'+s,S.lblG);sh.set('P'+s,'TOTAL SESSIONS',S.lblG);
   s++;const nP=d.pt.reduce((a,x)=>a+x.n,0),nK=d.pk.reduce((a,x)=>a+x.n,0);
   sh.set('L'+s,nP,S.int,`C${ptSum}`);sh.merge('L'+s,'M'+s,S.int);sh.set('N'+s,nK,S.int,`C${pkSum}`);sh.merge('N'+s,'O'+s,S.int);sh.set('P'+s,nP+nK,S.int,`L${s}+N${s}`);
   s+=2;['OT 인센티브','타겟보너스','총수업료','합계'].forEach((h,i)=>sh.set(col(11+i)+s,h,S.lbl));
