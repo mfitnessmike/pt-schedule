@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#141519" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261222f">
+<link rel="stylesheet" href="style.css?v=20261223a">
 <script>(function(){try{var t=localStorage.getItem('pt-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}})();</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const th=c.closest('table').rows[0].cells[i];if(!th)continue;const cp=th.cloneNode(true);cp.querySelectorAll('br').forEach(b=>b.replaceWith(' '));c.dataset.l=cp.textContent.replace(/\s+/g,' ').trim()}}).observe(document,{childList:true,subtree:true})</script>
 <script>(function(){function show(t){var n=document.getElementById('note');if(n&&/불러오는 중/.test(n.textContent)){n.textContent=t;n.style.color='#c2410c'}}
@@ -149,7 +149,7 @@ setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바�
 
 <button type="button" id="themeBtn" aria-label="다크 모드 전환" title="다크 모드 전환">🌙</button>
 <script>(function(){var b=document.getElementById('themeBtn'),mq=matchMedia('(prefers-color-scheme: dark)');function eff(){var t=document.documentElement.dataset.theme;if(t==='light'||t==='dark')return t;return mq.matches?'dark':'light'}function paint(){var d=eff()==='dark';b.textContent=d?'☀️':'🌙';b.title=d?'라이트 모드로 전환':'다크 모드로 전환';b.setAttribute('aria-label',b.title)}b.addEventListener('click',function(){var next=eff()==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('pt-theme',next)}catch(e){}paint()});if(mq.addEventListener)mq.addEventListener('change',paint);else if(mq.addListener)mq.addListener(paint);paint()})();</script>
-<script src="app.js?v=20261222f"></script>
+<script src="app.js?v=20261223a"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>
