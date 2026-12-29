@@ -764,12 +764,19 @@ $('goals').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id&&e.tar
 
 // ---------- writes ----------
 function writeDoc(path,data,del){
-  if(!live)return;
-  queues[path]=(queues[path]||Promise.resolve()).then(()=>del?db.doc(path).delete():db.doc(path).set(data)).catch(err=>{
-    if(err&&err.code==='invalid_argument'){setNote('이 내용을 저장할 권한이 없어요. 원장님께 계정 권한을 확인해 달라고 해 주세요.')}
-    else if(err&&err.code==='quota_exceeded')setNote('저장 공간이 가득 찼어요. 지난 기록 정리가 필요해요.');
-    else setNote('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  if(!live)return Promise.resolve(true);
+  const col=String(path).split('/')[0];
+  queues[path]=(queues[path]||Promise.resolve()).then(()=>del?db.doc(path).delete():db.doc(path).set(data)).then(()=>true).catch(err=>{
+    let msg;
+    if(err&&err.code==='invalid_argument'){msg='이 내용을 저장할 권한이 없어요. 원장님께 계정 권한을 확인해 달라고 해 주세요.'}
+    else if(err&&err.code==='quota_exceeded')msg='저장 공간이 가득 찼어요. 지난 기록 정리가 필요해요.';
+    else if(err&&err.code==='unauthenticated')msg='로그인이 풀렸어요. 페이지를 새로고침한 뒤 다시 로그인해 주세요.';
+    else msg='저장하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    setNote(msg);toast(msg);
+    try{if(db&&typeof db.resync==='function')db.resync(col)}catch(_){}
+    return false;
   });
+  return queues[path];
 }
 let renderRaf=0;function changed(){calc=null;if(renderRaf)return;renderRaf=requestAnimationFrame(()=>{renderRaf=0;render()})}
 function saveCfg(){writeDoc('gym/config',{name:cfg.name,trainers:cfg.trainers});changed()}
@@ -813,6 +820,13 @@ function mutDay(date,tid,fn){
   docs[id]=data;changed();writeDoc('slots/'+id,data);
 }
 function saveReps(tid,list){if(!replaying){if(!act)beginAction('반복 수업 수정',tid);if(!(tid in act.reps))act.reps[tid]={tid,before:[...(reps[tid]||[])]}}reps[tid]=list;changed();writeDoc('repeats/'+tid,{items:list})}
+// 같은 요일·시간에 겹치는 기존 반복 규칙은 새 규칙으로 바꿔 줍니다 (겹치면 옛 규칙이 먼저 잡혀 새 등록이 안 보이던 문제)
+function mergeRep(list,nr){const out=[];(list||[]).forEach(r=>{
+  if(r.wd===nr.wd&&r.hr===nr.hr){
+    if(r.from<=nr.from&&(!r.until||r.until>=nr.from)){if(r.from<nr.from)out.push({...r,until:addDays(nr.from,-1)});return}
+    if(r.from>nr.from&&(!nr.until||r.from<=nr.until))return
+  }
+  out.push(r)});out.push(nr);return out}
 function saveSup(tid,val){const v=Math.max(0,Math.round(num(val)*10000));/* 만원 단위 */let path,cur;
   if(!isAdmin){path='pay/'+uid;cur=pays[uid]}else{const l=linkOf(tid);if(l){path='pay/'+l[0];cur=l[1]}else{path='pay/t-'+tid;cur=pays['t-'+tid]}}
   const sup={...((cur&&cur.sup)||{})};if(!v)delete sup[payYm];else sup[payYm]=v;const data={...(cur||{}),tid,sup};pays[path.slice(4)]=data;changed();writeDoc(path,data)}
@@ -903,15 +917,19 @@ $('dform').addEventListener('submit',e=>{e.preventDefault();if(!editing)return;
     beginAction(`${v}${tyl} ${em.length}칸 한 번에 ${wk?'매주 반복 등록':'입력'}`,tid);
     const rt=fromMan($('dtotal').value),rc=Math.round(num($('dcount').value));
     if(!type&&!$('dreg').hidden&&rc>0&&($('dpkg').checked||rt>0)){const id=rid(),fee=Math.round(num($('dfee').value)),m={name:v,tid,total:$('dpkg').checked?0:rt,count:rc,start:em[0].d,created:Date.now(),...($('dpkg').checked?{kind:'fixed',noSales:true}:{}),...(em[0].d<SVC_START?{legacy:true}:{})};putMember(id,m)}
-    if(wk){const seen=new Set(),add=[];em.forEach(x=>{const wd=fromKey(x.d).getDay();if(seen.has(wd+'|'+x.h))return;seen.add(wd+'|'+x.h);add.push({id:rid(),wd,hr:x.h,mn:min,name:v,from:x.d,...(type?{t:type}:{})})});saveReps(tid,[...(reps[tid]||[]),...add])}
+    if(wk){const seen=new Set(),add=[];em.forEach(x=>{const wd=fromKey(x.d).getDay();if(seen.has(wd+'|'+x.h))return;seen.add(wd+'|'+x.h);add.push({id:rid(),wd,hr:x.h,mn:min,name:v,from:x.d,...(type?{t:type}:{})})});
+      let all=[...(reps[tid]||[])];add.forEach(nr=>{all=mergeRep(all,nr)});saveReps(tid,all);
+      const clears=em.filter(x=>{const d=docs[docId(x.d,tid)];return d&&((d.s&&d.s[x.h])||(d.off&&d.off[x.h])||(d.x&&d.x[x.h]))});
+      if(clears.length){const by={};clears.forEach(x=>(by[x.d]=by[x.d]||[]).push((s,off,mn,tm,ex)=>{delete s[x.h];delete off[x.h];delete ex.x[x.h]}));applyDays(tid,by)}}
     else{const by={};em.forEach(x=>(by[x.d]=by[x.d]||[]).push((s,off,mn,tm)=>{s[x.h]=v;mn[x.h]=min;if(type)tm[x.h]=type;else delete tm[x.h];delete off[x.h]}));applyDays(tid,by)}
     closeDlg();setSelMode(false);toast(`${v} ${em.length}칸을 넣었어요`+(wk?' (매주 반복)':'')+where,undoLast);return}
   beginAction(`${fmtD(date)} ${hr}:${pad(min)} ${v?v+tyl+($('drep').checked&&!c.rep?' 매주 반복 등록':' 저장'):(c.name||'')+' 비우기'}`,tid);
   const rt=fromMan($('dtotal').value),rc=Math.round(num($('dcount').value));
   if(v&&!type&&!$('dreg').hidden&&rc>0&&($('dpkg').checked||rt>0)){const id=rid(),fee=Math.round(num($('dfee').value)),m={name:v,tid,total:$('dpkg').checked?0:rt,count:rc,start:date,created:Date.now(),...($('dpkg').checked?{kind:'fixed',noSales:true}:{}),...(date<SVC_START?{legacy:true}:{})};putMember(id,m)}
   if(!c.rep&&$('drep').checked&&v){
-    saveReps(tid,[...(reps[tid]||[]),{id:rid(),wd:fromKey(date).getDay(),hr,mn:min,name:v,from:date,...(type?{t:type}:{})}]);
-    if(docs[docId(date,tid)]?.s?.[hr])mutDay(date,tid,(s)=>{delete s[hr]});
+    saveReps(tid,mergeRep(reps[tid]||[],{id:rid(),wd:fromKey(date).getDay(),hr,mn:min,name:v,from:date,...(type?{t:type}:{})}));
+    const cur=docs[docId(date,tid)];
+    if(cur&&((cur.s&&cur.s[hr])||(cur.off&&cur.off[hr])||(cur.x&&cur.x[hr])))mutDay(date,tid,(s,off,mn,tm,ex)=>{delete s[hr];delete off[hr];delete ex.x[hr]});
   }else if(c.rep){
     if(!v)mutDay(date,tid,(s,off)=>{delete s[hr];off[hr]=true});
     else if(v===c.rep.name&&min===num(c.rep.mn)&&type===(c.rep.t||''))mutDay(date,tid,(s,off)=>{delete s[hr];delete off[hr]});

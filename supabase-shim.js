@@ -294,15 +294,72 @@
   var loading = {};    // collection -> Promise
   var subs = {};       // collection -> Set(listener)
   var channel = null;
+  var chanGen = 0, reconnectTimer = null, reconnectAttempt = 0, needsCatchup = false;
+  var seqCounter = 0;   // 로컬 쓰기마다 1씩 증가 (옛 조회 응답이 새 쓰기를 덮지 않게)
+  var pending = {};     // collection -> { id: true }  진행 중인 쓰기
+  var lastWrite = {};   // collection -> { id: { seq, at, updatedAt } }
+  var activeFetches = {}; // collection -> [{ dirty:Set, started }] 진행 중인 조회
+  var refetching = null, refetchQueued = false;
 
   function clone(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function docSnap(id, data) { return { id: id, exists: data != null, data: function () { return clone(data); }, metadata: { fromCache: false } }; }
 
   function errCode(e) {
     var m = (e && (e.message || '')) + ' ' + (e && e.code || '');
+    if ((e && e.code) === 'unauthenticated') return 'unauthenticated';
     if (/row-level security|42501|permission/i.test(m)) return 'invalid_argument';
     if (/quota|too large|413/i.test(m)) return 'quota_exceeded';
     return 'unavailable';
+  }
+  function retryable(e) {
+    var m = String((e && e.message) || e || '');
+    if (/row-level security|42501|permission|quota|too large|413|invalid|violat|duplicate|23505|22P02/i.test(m)) return false;
+    return /failed to fetch|network|timeout|timed out|abort|load failed|unavailable|fetch|econn|socket|offline|5\d\d/i.test(m) || !(e && e.code);
+  }
+  async function withRetry(fn) {
+    var waits = [400, 1200];
+    for (var i = 0; ; i++) {
+      try { return await fn(); }
+      catch (e) { if (i >= waits.length || !retryable(e)) throw e; await sleep(waits[i]); }
+    }
+  }
+
+  function beginFetch(c) {
+    var tr = { dirty: new Set(), started: seqCounter };
+    var p = pending[c] || {};
+    Object.keys(p).forEach(function (id) { tr.dirty.add(id); });   // 조회 시작 때 이미 쓰기 중이던 문서
+    (activeFetches[c] = activeFetches[c] || []).push(tr);
+    return tr;
+  }
+  function endFetch(c, tr) {
+    var a = activeFetches[c]; if (!a) return;
+    var i = a.indexOf(tr); if (i >= 0) a.splice(i, 1);
+    if (!a.length) delete activeFetches[c];
+  }
+  function markDirty(c, id) {
+    (activeFetches[c] || []).forEach(function (tr) { tr.dirty.add(id); });
+  }
+  function isProtected(c, id, tr) {
+    return tr.dirty.has(id) || !!(pending[c] && pending[c][id]) || !!(lastWrite[c] && lastWrite[c][id] && lastWrite[c][id].seq > tr.started);
+  }
+  function pruneWrites(now) {
+    Object.keys(lastWrite).forEach(function (c) {
+      var m = lastWrite[c];
+      Object.keys(m).forEach(function (id) { if (now - m[id].at > 60000) delete m[id]; });
+      if (!Object.keys(m).length) delete lastWrite[c];
+    });
+  }
+  function mergeInto(c, fetched, tr) {
+    var cur = cache[c] || {}, next = {};
+    Object.keys(fetched).forEach(function (id) {
+      if (isProtected(c, id, tr)) { if (cur[id] !== undefined) next[id] = cur[id]; }
+      else next[id] = fetched[id];
+    });
+    Object.keys(cur).forEach(function (id) {
+      if (!(id in next) && isProtected(c, id, tr)) next[id] = cur[id];
+    });
+    cache[c] = next;
   }
 
   async function fetchCollection(c) {
@@ -316,10 +373,33 @@
     }
     return out;
   }
+  async function fetchTracked(c) {
+    var tr = beginFetch(c);
+    try { return { data: await fetchCollection(c), tracker: tr }; }
+    catch (e) { endFetch(c, tr); throw e; }
+  }
+  function applyFetch(c, res) {
+    try { mergeInto(c, res.data, res.tracker); } finally { endFetch(c, res.tracker); }
+  }
+
+  async function loadCollection(c, waits) {
+    waits = waits || [500, 1500];
+    for (var i = 0; ; i++) {
+      try {
+        var res = await fetchTracked(c);
+        applyFetch(c, res);
+        return cache[c];
+      } catch (e) {
+        if (i >= waits.length) throw e;
+        await sleep(waits[i]);
+      }
+    }
+  }
 
   function ensure(c) {
+    if (!(c in cache)) cache[c] = {};
     if (!loading[c]) {
-      loading[c] = fetchCollection(c).then(function (m) { cache[c] = m; return m; });
+      loading[c] = loadCollection(c);
       loading[c].catch(function () { delete loading[c]; });
     }
     return loading[c];
@@ -327,29 +407,67 @@
 
   function notify(c) { (subs[c] || new Set()).forEach(function (l) { try { l(); } catch (e) { console.error(e); } }); }
 
-  function startRealtime() {
-    if (channel) return;
-    channel = sb.channel('pt-docs')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, function (p) {
-        var row = p.eventType === 'DELETE' ? p.old : p.new;
-        if (!row || !row.collection) return;
-        var c = row.collection; if (!cache[c]) return;
-        if (p.eventType === 'DELETE') delete cache[c][row.id]; else cache[c][row.id] = row.data;
-        notify(c);
-      })
-      .subscribe(function (status) {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          sb.removeChannel(channel); channel = null; setTimeout(function () { startRealtime(); refetchAll(); }, 3000);
-        }
-      });
+  async function refetchCollection(c) {
+    var res;
+    try { res = await fetchTracked(c); } catch (_) { return false; }
+    applyFetch(c, res);
+    pruneWrites(Date.now());
+    notify(c);
+    return true;
   }
 
-  // 화면을 다시 열거나 인터넷이 다시 연결되면 최신 내용으로 맞춥니다.
-  async function refetchAll() {
-    var cs = Object.keys(cache);
-    for (var i = 0; i < cs.length; i++) {
-      try { cache[cs[i]] = await fetchCollection(cs[i]); notify(cs[i]); } catch (_) {}
-    }
+  function startRealtime() {
+    if (channel || !sb) return;
+    var gen = ++chanGen;
+    var ch = sb.channel('pt-docs');
+    channel = ch;
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, function (p) {
+      var row = p.eventType === 'DELETE' ? p.old : p.new;
+      if (!row || !row.collection) return;
+      var c = row.collection; if (!(c in cache)) return;
+      var id = row.id;
+      if (pending[c] && pending[c][id]) return;                           // 내 쓰기가 진행 중이면 옛 이벤트 무시
+      var lw = lastWrite[c] && lastWrite[c][id];
+      if (lw && row.updated_at && lw.updatedAt && String(row.updated_at) < String(lw.updatedAt)) return; // 내 쓰기보다 오래된 이벤트
+      if (p.eventType === 'DELETE') delete cache[c][id]; else cache[c][id] = row.data;
+      notify(c);
+    }).subscribe(function (status) {
+      if (gen !== chanGen) return;
+      if (status === 'SUBSCRIBED') {
+        reconnectAttempt = 0;
+        if (needsCatchup) { needsCatchup = false; refetchAll(); }
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        scheduleReconnect();
+      }
+    });
+  }
+  function scheduleReconnect() {
+    if (reconnectTimer) return;
+    needsCatchup = true;
+    var wait = Math.min(30000, 2000 * Math.pow(2, Math.min(reconnectAttempt, 4)));
+    reconnectAttempt++;
+    var old = channel;
+    channel = null; chanGen++;
+    if (old) { try { sb.removeChannel(old); } catch (_) {} }
+    reconnectTimer = setTimeout(function () {
+      reconnectTimer = null;
+      startRealtime();
+    }, wait);
+  }
+
+  // 화면을 다시 열거나 인터넷이 다시 연결되면 최신 내용으로 맞춥니다. (동시 호출은 한 번으로 합칩니다)
+  function refetchAll() {
+    if (refetching) { refetchQueued = true; return refetching; }
+    refetching = (async function () {
+      try {
+        do {
+          refetchQueued = false;
+          var cs = Object.keys(cache);
+          for (var i = 0; i < cs.length; i++) await refetchCollection(cs[i]);
+        } while (refetchQueued);
+      } finally { refetching = null; }
+    })();
+    return refetching;
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && session) refetchAll(); });
   window.addEventListener('online', function () { if (session) refetchAll(); });
@@ -369,7 +487,14 @@
     var alive = true;
     var fire = function () { if (alive) cb(build(cache[c] || {})); };
     (subs[c] = subs[c] || new Set()).add(fire);
-    ensure(c).then(function () { startRealtime(); fire(); }, function (e) { if (err) err({ code: errCode(e), message: e.message }); });
+    ensure(c).then(function () { startRealtime(); fire(); }, function (e) {
+      if (err) err({ code: errCode(e), message: e.message });
+      // 일시적 연결 오류라면 5초 뒤 조용히 한 번 더 불러옵니다.
+      setTimeout(function () {
+        if (!alive || !(subs[c] && subs[c].size)) return;
+        ensure(c).then(function () { startRealtime(); notify(c); }, function () {});
+      }, 5000);
+    });
     return function () { alive = false; subs[c].delete(fire); };
   }
 
@@ -384,6 +509,28 @@
     };
   }
 
+  async function ensureSession() {
+    if (session && session.user && session.user.id) return session;
+    try { var r = await sb.auth.getSession(); session = (r && r.data && r.data.session) || null; } catch (_) {}
+    if (!session || !session.user || !session.user.id) {
+      var e = new Error('로그인이 풀렸어요. 페이지를 새로고침한 뒤 다시 로그인해 주세요.');
+      e.code = 'unauthenticated';
+      throw e;
+    }
+    return session;
+  }
+  function markPending(c, id) {
+    (pending[c] = pending[c] || {})[id] = true;
+    markDirty(c, id);
+  }
+  function touchWrite(c, id, updatedAt) {
+    seqCounter++;
+    (lastWrite[c] = lastWrite[c] || {})[id] = { seq: seqCounter, at: Date.now(), updatedAt: updatedAt || '' };
+  }
+  function unmarkPending(c, id) {
+    if (pending[c]) { delete pending[c][id]; if (!Object.keys(pending[c]).length) delete pending[c]; }
+  }
+
   function doc(path) {
     var i = path.indexOf('/'), c = path.slice(0, i), id = path.slice(i + 1);
     return {
@@ -391,19 +538,46 @@
         return listen(c, function (m) { return docSnap(id, m[id] == null ? null : m[id]); }, cb, err);
       },
       set: async function (data) {
-        var r = await sb.from('docs').upsert({ collection: c, id: id, data: data, updated_at: new Date().toISOString(), updated_by: session.user.id }, { onConflict: 'collection,id' });
-        if (r.error) throw { code: errCode(r.error), message: r.error.message };
-        if (cache[c]) cache[c][id] = clone(data);
+        var s = await ensureSession();
+        var snap = clone(data), updatedAt = new Date().toISOString();
+        var had = !!(cache[c] && Object.prototype.hasOwnProperty.call(cache[c], id));
+        var prev = had ? cache[c][id] : undefined;
+        markPending(c, id); touchWrite(c, id, updatedAt);
+        if (!(c in cache)) cache[c] = {};
+        cache[c][id] = snap; notify(c);   // 진행 중 조회·옛 이벤트가 덮어쓰지 않게 미리 반영
+        try {
+          await withRetry(async function () {
+            var r = await sb.from('docs').upsert({ collection: c, id: id, data: data, updated_at: updatedAt, updated_by: s.user.id }, { onConflict: 'collection,id' });
+            if (r.error) throw r.error;
+          });
+        } catch (e) {
+          if (had) cache[c][id] = prev; else delete cache[c][id];   // 실패하면 화면 상태를 되돌립니다
+          notify(c);
+          throw { code: errCode(e), message: (e && e.message) || String(e) };
+        } finally { unmarkPending(c, id); }
       },
       delete: async function () {
-        var r = await sb.from('docs').delete().eq('collection', c).eq('id', id);
-        if (r.error) throw { code: errCode(r.error), message: r.error.message };
+        await ensureSession();
+        var had = !!(cache[c] && Object.prototype.hasOwnProperty.call(cache[c], id));
+        var prev = had ? cache[c][id] : undefined;
+        markPending(c, id); touchWrite(c, id, '');
         if (cache[c]) delete cache[c][id];
+        notify(c);
+        try {
+          await withRetry(async function () {
+            var r = await sb.from('docs').delete().eq('collection', c).eq('id', id);
+            if (r.error) throw r.error;
+          });
+        } catch (e) {
+          if (had) { if (!(c in cache)) cache[c] = {}; cache[c][id] = prev; }
+          notify(c);
+          throw { code: errCode(e), message: (e && e.message) || String(e) };
+        } finally { unmarkPending(c, id); }
       }
     };
   }
 
-  var dbApi = { doc: doc, collection: function (c) { return collection(c, null); } };
+  var dbApi = { doc: doc, collection: function (c) { return collection(c, null); }, resync: function (c) { return refetchCollection(c); } };
 
   var userApi = {
     id: async function () { return session.user.id; },
