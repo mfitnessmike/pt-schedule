@@ -1020,6 +1020,19 @@ html body #ptAcc select,html body #ptAcc button{min-height:38px;border-radius:10
 .roll input.pct{width:4.5em}
 .roll td .unr{margin-left:6px}
 .roll td .tag.warn{margin-top:3px}
+.roll button.runreg-btn{border:0;cursor:pointer;font-family:inherit;line-height:1.4;transition:filter .12s,box-shadow .12s}
+.roll button.runreg-btn:hover{filter:brightness(.95)}
+.roll button.runreg-btn:focus-visible{outline:2px solid var(--amber-strong);outline-offset:1px}
+.roll button.runreg-btn[aria-expanded="true"]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--amber-strong) 45%,transparent)}
+.roll tr.runreg-det td{background:var(--soft);padding:12px 14px!important;border-left:3px solid var(--amber-strong);text-align:left!important;white-space:normal}
+.runreg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:13.5px;flex-wrap:wrap}
+.runreg-list{display:grid;gap:8px}
+.runreg-item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.runreg-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.runreg-top b{font-size:14.5px}
+.runreg-cnt{font-size:13px;font-weight:700;color:var(--amber-strong);font-variant-numeric:tabular-nums}
+.runreg-go{margin-left:auto}
+.runreg-chips{display:flex;flex-wrap:wrap;gap:2px}
 details[data-rdt]{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 8px}
 details[data-rdt] summary{cursor:pointer;font-weight:600}
 details[data-rdt] select{min-height:34px;padding:2px 6px}
@@ -1031,4 +1044,7 @@ details[data-rdt] select{min-height:34px;padding:2px 6px}
   .tabs:has(#t-roll:not([hidden])) .tab{font-size:11px;padding:0 2px}
   .rollhd{align-items:stretch}
   .rollhd .b.pri{width:100%}
+  .roll.stack tr.runreg-det td{padding:10px 12px!important;padding-inline-start:12px!important;border-left:3px solid var(--amber-strong)}
+  .roll.stack tr.runreg-det td::before{display:none}
+  .runreg-go{margin-left:0}
 }

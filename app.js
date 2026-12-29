@@ -1386,8 +1386,15 @@ function catOf(line,conv){if(!line.m||line.adj)return '';if(line.m.kind==='fixed
 const labelOf=l=>l.neg?'환불':l.fx?'패키지':l.cat?'리뉴':'';
 function countsOf(tid,ym,ls){const cnt={패키지:pkgItems(ym).filter(x=>x.who===tid).length,BR:0,체험PT:0,'OT/플로팅':0,리뉴:0};ls.forEach(l=>{if(l.pay&&l.cat&&l.cat!=='패키지')cnt[l.cat]++});return cnt}
 function rollData(tid,ym){
-  const c=compute(),p=payFor(tid,ym),pt=[],pk=[];
+  const c=compute(),p=payFor(tid,ym),pt=[],pk=[],from=ym+'-01',to=lastDay(ym);
   p.by.forEach(b=>{if(!b.mem)return;const m=b.mem,row={name:b.pn+(b.ord?b.ord:''),cnt:m.count,n:b.n,amt:num(m.total),used:usedThrough(m,tid,ym,c),start:m.start};(b.fx?pk:pt).push(row)});
+  const unregMap={};
+  (c.sessions[tid]||[]).filter(s=>s.done&&!s.pkg&&s.date>=from&&s.date<=to).forEach(s=>{
+    const hasMem=!!(c.groups[tid+'|'+s.name]||[]).length;
+    const u=unregMap[s.name]=unregMap[s.name]||{name:s.name,n:0,hasMem,reason:hasMem?'횟수 초과 · 재등록 필요':'회원권 미등록',sessions:[]};
+    u.n++;u.sessions.push({date:s.date,hr:s.hr,min:s.min||0,ns:s.ns||''});
+  });
+  const unregList=Object.values(unregMap).map(u=>{u.sessions.sort((a,b)=>a.date.localeCompare(b.date)||a.hr-b.hr||a.min-b.min);return u}).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name));
   const conv=convOf(tid,ym),gr=v=>Math.round(vatOn()?v*1.1:v),ls=salesLines(tid,ym).map(x=>({date:x.date,cat:catOf(x,conv),name:x.adj?'원장님 추가 매출':x.name,n:x.pay&&x.m?x.m.count:(x.neg&&x.m?-Math.round(Math.abs(x.amt)/(unitOf(x.m)||1)):''),gross:x.adj?num(x.amt):gr(x.amt),net:Math.round(x.amt),id:x.m&&!x.adj?x.m.id:'',fx:!!(x.m&&x.m.kind==='fixed'),pay:!!x.pay,neg:x.amt<0,sales:true}));
   /* 매출에 안 잡히는 등록·배정도 등록표에는 적어요 (매출합계에는 들어가고 페이롤 적용매출에는 안 들어가요) */
   const seen=new Set(ls.filter(l=>l.pay).map(l=>l.id)),extra=[];
@@ -1398,28 +1405,41 @@ function rollData(tid,ym){
   const cnt=countsOf(tid,ym,ls);
   const ob=rollBonus(tid,ym),bonus=ob!=null?ob:bonusFor(p.sales);
   const ptFee=pt.reduce((a,r)=>a+(r.amt/(vatOn()?1.1:1)/r.cnt)*(p.rate/100)*r.n,0),pkFee=pk.reduce((a,r)=>a+p.pkgRate*r.n,0);
-  return {p,pt,pk,ls,cnt,sup:p.sup,bonus,ptFee,pkFee,total:ptFee+pkFee+p.sup+bonus,unreg:p.by.filter(b=>!b.mem).reduce((a,b)=>a+b.n,0)};
+  return {p,pt,pk,ls,cnt,sup:p.sup,bonus,ptFee,pkFee,total:ptFee+pkFee+p.sup+bonus,unreg:p.by.filter(b=>!b.mem).reduce((a,b)=>a+b.n,0),unregList};
 }
 
 /* ---------- 화면 ---------- */
+const openRollUnreg=new Set();
+function rollUnregHtml(t,d){
+  const rows=d.unregList.map(u=>{
+    const chips=u.sessions.map(s=>`<span class="dchip">${s.date.slice(5).replace('-','/')}(${WD[fromKey(s.date).getDay()]}) ${s.hr}:${pad(s.min)}${s.ns?' <b>NS</b>':''}</span>`).join('');
+    return `<div class="runreg-item"><div class="runreg-top"><b>${esc(u.name)}</b> <span class="runreg-cnt">${u.n}회</span> <span class="tag warn">${esc(u.reason)}</span>${u.hasMem?`<button type="button" class="b sm runreg-go" data-runreg-tid="${esc(t.id)}" data-runreg-mem="${esc(u.name)}">회원 보기 →</button>`:`<button type="button" class="b sm runreg-go" data-runreg-tid="${esc(t.id)}" data-runreg-mem="${esc(u.name)}">회원 탭 →</button>`}</div><div class="runreg-chips">${chips}</div></div>`;
+  }).join('');
+  return `<tr class="runreg-det"><td colspan="13"><div class="runreg-head"><span><b>${esc(t.name)}</b> · 미등록 수업 상세 (${d.unreg}회 · ${d.unregList.length}명)</span><button type="button" class="b sm" data-runreg="${esc(t.id)}">닫기</button></div><div class="runreg-list">${rows}</div></td></tr>`;
+}
 window.rollPage=function(){
   const dis=canWrite?'':'disabled',ts=cfg.trainers.map(t=>({t,d:rollData(t.id,payYm)})),act=ts.filter(x=>x.d.pt.length||x.d.pk.length);
   const tot=k=>ts.reduce((a,x)=>a+x.d[k],0),man=v=>v?+(v/10000).toFixed(1):'';
   return `<div class="rollhd"><div><h2 style="margin:0">${esc(ymLabel(payYm))} 페이롤</h2><p class="muted" style="margin:4px 0 0">이 달 스케줄에서 <b>완료된 수업이 있는 회원권</b>만 들어가요. 수업 기록이 없는 회원은 빠져요. 비율·영업지원금·보너스를 넣으면 엑셀에 그대로 계산돼요.</p></div>
     <button class="b pri" id="rollxl" ${act.length?'':'disabled'}>엑셀 다운로드</button></div>
-  <div class="scroll"><table class="ledger stack padm roll"><thead><tr><th>트레이너</th><th class="n">일반 수업</th><th class="n">패키지 수업</th><th class="n">페이롤 적용 매출</th><th class="n">비율 %</th><th class="n">영업지원금<br><small class="muted">만원 · OT 인센티브 칸</small></th><th class="n">보너스<br><small class="muted">만원 · 타겟보너스 칸</small></th><th class="n">총수업료</th><th class="n">합계</th><th class="n">패키지<br><small class="muted">배정·등록</small></th><th class="n">체험PT<br><small class="muted">등록</small></th><th class="n">OT/플로팅<br><small class="muted">등록</small></th><th class="n">리뉴<br><small class="muted">등록</small></th></tr></thead><tbody>${ts.map(({t,d})=>{const nP=d.pt.reduce((a,r)=>a+r.n,0),nK=d.pk.reduce((a,r)=>a+r.n,0),ob=rollBonus(t.id,payYm);
-    return `<tr class="${nP+nK?'':'dim'}"><td><b>${esc(t.name)}</b>${d.unreg?`<br><small class="tag warn" title="회원권과 연결 안 된 수업은 페이롤에 안 들어가요">미등록 수업 ${d.unreg}회 제외</small>`:''}</td><td class="n">${nP}회 <small class="muted">${d.pt.length}명</small></td><td class="n">${nK}회 <small class="muted">${d.pk.length}명</small></td><td class="n">${manwon(d.p.sales)}</td>
+  <div class="scroll"><table class="ledger stack padm roll"><thead><tr><th>트레이너</th><th class="n">일반 수업</th><th class="n">패키지 수업</th><th class="n">페이롤 적용 매출</th><th class="n">비율 %</th><th class="n">영업지원금<br><small class="muted">만원 · OT 인센티브 칸</small></th><th class="n">보너스<br><small class="muted">만원 · 타겟보너스 칸</small></th><th class="n">총수업료</th><th class="n">합계</th><th class="n">패키지<br><small class="muted">배정·등록</small></th><th class="n">체험PT<br><small class="muted">등록</small></th><th class="n">OT/플로팅<br><small class="muted">등록</small></th><th class="n">리뉴<br><small class="muted">등록</small></th></tr></thead><tbody>${ts.map(({t,d})=>{const nP=d.pt.reduce((a,r)=>a+r.n,0),nK=d.pk.reduce((a,r)=>a+r.n,0),ob=rollBonus(t.id,payYm),op=d.unreg&&openRollUnreg.has(t.id);
+    return `<tr class="${nP+nK?'':'dim'}"><td><b>${esc(t.name)}</b>${d.unreg?`<br><button type="button" class="tag warn runreg-btn" data-runreg="${esc(t.id)}" aria-expanded="${op}" title="눌러서 미등록 수업 상세 내역 보기">미등록 수업 ${d.unreg}회 제외 ${op?'▴':'▾'}</button>`:''}</td><td class="n">${nP}회 <small class="muted">${d.pt.length}명</small></td><td class="n">${nK}회 <small class="muted">${d.pk.length}명</small></td><td class="n">${manwon(d.p.sales)}</td>
     <td class="n"><input type="number" class="pct" min="0" max="100" step="1" inputmode="numeric" data-rate="${esc(t.id)}" value="${okRate(adminRates[t.id])?esc(adminRates[t.id]):''}" placeholder="${d.p.noRate?'입력':esc(d.p.rate)}" ${dis} aria-label="${esc(t.name)} 비율"></td>
     <td class="n"><input type="number" min="0" step="any" inputmode="decimal" data-sup="${esc(t.id)}" value="${esc(man(d.sup))}" placeholder="0" ${dis} style="width:6.5em" aria-label="${esc(t.name)} 영업지원금"></td>
     <td class="n"><input type="number" min="0" step="any" inputmode="decimal" data-rbonus="${esc(t.id)}" value="${ob!=null?esc(man(ob)||0):''}" placeholder="${esc(man(bonusFor(d.p.sales))||0)}" ${dis} style="width:6.5em" aria-label="${esc(t.name)} 보너스"></td>
-    <td class="n">${won(d.ptFee+d.pkFee)}</td><td class="n"><b>${won(d.total)}</b></td><td class="n">${d.cnt['패키지']}</td><td class="n">${d.cnt['체험PT']}</td><td class="n">${d.cnt['OT/플로팅']}</td><td class="n">${d.cnt['리뉴']}</td></tr>`}).join('')}</tbody>
+    <td class="n">${won(d.ptFee+d.pkFee)}</td><td class="n"><b>${won(d.total)}</b></td><td class="n">${d.cnt['패키지']}</td><td class="n">${d.cnt['체험PT']}</td><td class="n">${d.cnt['OT/플로팅']}</td><td class="n">${d.cnt['리뉴']}</td></tr>${op&&d.unregList.length?rollUnregHtml(t,d):''}`}).join('')}</tbody>
   <tfoot><tr><td>합계</td><td></td><td></td><td class="n">${manwon(ts.reduce((a,x)=>a+x.d.p.sales,0))}</td><td></td><td class="n">${won(tot('sup'))}</td><td class="n">${won(tot('bonus'))}</td><td class="n">${won(ts.reduce((a,x)=>a+x.d.ptFee+x.d.pkFee,0))}</td><td class="n"><b>${won(tot('total'))}</b></td><td class="n">${ts.reduce((a,x)=>a+x.d.cnt['패키지'],0)}</td><td class="n">${ts.reduce((a,x)=>a+x.d.cnt['체험PT'],0)}</td><td class="n">${ts.reduce((a,x)=>a+x.d.cnt['OT/플로팅'],0)}</td><td class="n">${ts.reduce((a,x)=>a+x.d.cnt['리뉴'],0)}</td></tr></tfoot></table></div>
   <p class="muted" style="margin:6px 0 14px">비율은 정산 탭 "적용 비율"과 같은 값이에요 (비우면 매출 구간 비율). 보너스는 비우면 매출 구간 보너스가 들어가요. 패키지 수업은 1회 ${won(pkgBase())} (트레이너별로 바꾼 값이 있으면 그 값)으로 계산해요.</p>
   <p class="muted" style="margin:0 0 14px">엑셀 맨 아래 개수 표(패키지 · BR · 체험PT · OT/플로팅 · 리뉴 · 도합)는 정산과 상관없이 <b>실제 매출로 이어진 개수</b>예요. 패키지 = 이 달 등록·배정 건수 합계 · 체험PT = 이 달 체험을 받고 등록한 건수 · OT/플로팅 = 이 달 OT를 받고 등록한 건수 · 리뉴 = 그 밖의 재등록 건수. BR(등록 기준)은 사이트에서 알 수 없어서 0으로 넣어 두니 엑셀에서 직접 고치세요.</p>`;
 };
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!isAdmin||!canWrite)return;
   if(t.dataset.rbonus!=null&&t.closest('.roll')){const tid=t.dataset.rbonus;saveRoll(r=>{r.bonus=r.bonus||{};if(t.value==='')delete r.bonus[tid];else r.bonus[tid]=Math.max(0,Math.round(num(t.value)*10000))});toast('보너스를 저장했어요')}});
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#rollxl');if(!b)return;try{downloadRoll()}catch(err){console.error(err);toast('엑셀을 만들지 못했어요')}});
+document.addEventListener('click',e=>{
+  const ub=e.target.closest&&e.target.closest('[data-runreg]');
+  if(ub){const tid=ub.dataset.runreg;openRollUnreg.has(tid)?openRollUnreg.delete(tid):openRollUnreg.add(tid);render();return}
+  const mb=e.target.closest&&e.target.closest('[data-runreg-mem]');
+  if(mb){const ft=whoKey(mb.dataset.runregTid||''),nm=mb.dataset.runregMem||'';msub='all';mAllList=false;$('msearch').value=nm;if($('mfilter')){if(![...$('mfilter').options].some(o=>o.value===ft))$('mfilter').innerHTML+=`<option value="${esc(ft)}"></option>`;$('mfilter').value=ft;mfTouched=true}if(location.hash!=='#members')location.hash='#members';render();return}
+  const b=e.target.closest&&e.target.closest('#rollxl');if(!b)return;try{downloadRoll()}catch(err){console.error(err);toast('엑셀을 만들지 못했어요')}});
 
 /* ---------- 엑셀 (xlsx 직접 작성 · 외부 라이브러리 없음) ---------- */
 const xe=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');
