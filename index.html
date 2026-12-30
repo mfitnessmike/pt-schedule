@@ -73,7 +73,7 @@ setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바�
             <label>담당 트레이너<select id="mf-tid" required></select></label>
             <label>수업 종류<select id="mf-kind"><option value="">일반 PT (내 매출)</option><option value="fixed">패키지 수업</option></select></label>
             <label id="mf-totalw">결제 금액 (원)<input id="mf-total" type="number" min="0" step="any" required placeholder="예: 660000" inputmode="numeric"></label>
-            <label id="mf-duew">미수금 (원) <small class="muted">아직 덜 받은 금액</small><input id="mf-due" type="number" min="0" step="10000" placeholder="0" inputmode="numeric"></label>
+            <label id="mf-duew">미수금 (원) <small class="muted">아직 덜 받은 금액</small><input id="mf-due" type="number" min="0" step="any" placeholder="0" inputmode="numeric"></label>
             <label>횟수<input id="mf-count" type="number" min="1" step="1" required inputmode="numeric"></label>
             <label>서비스 횟수 <small class="muted">(0원 · 서비스 수업으로 차감)</small><input id="mf-svc" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
             <label>사이트 사용 전 진행 횟수 <small class="muted">(기존 회원만 · 이미 한 수업)</small><input id="mf-prior" type="number" step="1" inputmode="numeric" placeholder="0"></label>
@@ -149,7 +149,7 @@ setTimeout(function(){show('20초째 불러오는 중이에요. Ctrl+F5(모바�
 
 <button type="button" id="themeBtn" aria-label="다크 모드 전환" title="다크 모드 전환">🌙</button>
 <script>(function(){var b=document.getElementById('themeBtn'),mq=matchMedia('(prefers-color-scheme: dark)');function eff(){var t=document.documentElement.dataset.theme;if(t==='light'||t==='dark')return t;return mq.matches?'dark':'light'}function paint(){var d=eff()==='dark';b.textContent=d?'☀️':'🌙';b.title=d?'라이트 모드로 전환':'다크 모드로 전환';b.setAttribute('aria-label',b.title)}b.addEventListener('click',function(){var next=eff()==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('pt-theme',next)}catch(e){}paint()});if(mq.addEventListener)mq.addEventListener('change',paint);else if(mq.addListener)mq.addListener(paint);paint()})();</script>
-<script src="app.js?v=20261229b"></script>
+<script src="app.js?v=20261230a"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>
