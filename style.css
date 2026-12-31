@@ -1048,3 +1048,21 @@ details[data-rdt] select{min-height:34px;padding:2px 6px}
   .roll.stack tr.runreg-det td::before{display:none}
   .runreg-go{margin-left:0}
 }
+
+/* 수강권 승인 대기 (트레이너 요청 → 원장 승인) */
+.pendcard{max-width:none;margin:0 0 18px;border-color:var(--amber-strong);gap:10px}
+.pendhead{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:baseline}
+.pendhead b{font-size:17px}
+.pendcard .pendtbl{min-width:560px}
+.pendcard .pact{white-space:nowrap}
+.pb{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:4px;border-radius:999px;background:var(--amber-strong);color:#fff;font-size:11px;font-weight:800;line-height:1;vertical-align:1px}
+.tag.pend{background:var(--amber-weak);color:var(--amber-strong)}
+/* 센터 담당(미배정) 수강권 — 배정 필요 알림 · 빠른 배정 */
+.assignbar{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;align-items:flex-start}
+.assignchip{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--amber-strong);background:var(--amber-weak);color:var(--amber-strong);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.assignchip b{font-size:14px;font-weight:800}
+.assignchip.on{box-shadow:inset 0 0 0 1px var(--amber-strong)}
+.assigncard{max-width:none;width:100%;margin:0;border-color:var(--amber-strong);gap:10px}
+.assigncard .assigntbl{min-width:640px}
+.assigncard select{min-height:36px}
+.assigntag{border:0;cursor:pointer;font-family:inherit;vertical-align:1px}
