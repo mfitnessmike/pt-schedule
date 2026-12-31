@@ -1066,3 +1066,11 @@ details[data-rdt] select{min-height:34px;padding:2px 6px}
 .assigncard .assigntbl{min-width:640px}
 .assigncard select{min-height:36px}
 .assigntag{border:0;cursor:pointer;font-family:inherit;vertical-align:1px}
+
+/* 기존 회원권 수정 승인 요청 */
+.editreqtbl{min-width:720px}
+.ediffs{display:flex;flex-direction:column;gap:3px;white-space:normal}
+.ediff{display:inline-block;font-size:13px;line-height:1.45}
+.ediff b{font-weight:700}
+.ediff i{font-style:normal;color:var(--mut)}
+.editwait{white-space:nowrap}
