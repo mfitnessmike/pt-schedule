@@ -491,6 +491,11 @@ tr.cartrow td:first-child b::after{content:" 📝";font-size:12px}
 #mtbl tr[data-pg] td.pgmore{color:var(--blue);font-size:12.5px;font-weight:700;white-space:nowrap}
 #mtbl tr.mdet.pdet>td{background:var(--soft);padding:10px 14px 14px!important}
 .pwrap{display:grid;gap:8px}
+.mymbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;padding:2px 2px 0}
+.mymn{display:inline-flex;align-items:center;gap:5px;vertical-align:middle}
+.mymn .b.sm{min-height:30px;padding:0 9px;border-radius:8px;font-size:12px;line-height:1}
+.mymn .mymlb{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:600px){.mymn .b.sm{min-height:34px;padding:0 11px}}
 .pcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;gap:8px;box-shadow:0 1px 2px rgba(17,24,39,.03)}
 .pcard.dim{opacity:.72}
 .pctop{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
